@@ -15,7 +15,6 @@ import {
 } from 'react-icons/io5';
 import { storage } from '../lib/storage';
 import { User } from '../types';
-import { supabase } from '../lib/supabase';
 
 interface AuthPageProps {
   initialMode?: 'login' | 'register' | 'forgot';
@@ -66,36 +65,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
   };
 
   const handleGoogleAuth = async () => {
-    setIsGoogleLoading(true);
-    setError(null);
-    setSuccessMessage(null);
-
-    try {
-      await supabase.auth.signOut().catch(() => {});
-      storage.clearAuth();
-
-      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/auth/google/callback`,
-          queryParams: {
-            prompt: 'select_account',
-            access_type: 'offline',
-          },
-        },
-      });
-
-      if (oauthError) throw oauthError;
-      if (data?.url) {
-        window.location.href = data.url;
-      }
-    } catch (err: any) {
-      setIsGoogleLoading(false);
-      console.warn('[Google Auth]:', err);
-      setError(
-        'Google OAuth tidak terkonfigurasi. Silakan masuk menggunakan Email & Kata Sandi.'
-      );
-    }
+    setError(
+      'Google OAuth tidak terkonfigurasi pada server lokal. Silakan masuk menggunakan Email & Kata Sandi.'
+    );
   };
 
   const handlePasswordAuth = async (e: React.FormEvent) => {
@@ -115,128 +87,50 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
     setError(null);
     setSuccessMessage(null);
 
-    try {
-      await supabase.auth.signOut().catch(() => {});
-    } catch {}
     storage.clearAuth();
 
     try {
       if (mode === 'register') {
-        let registeredUser: User | null = null;
-        let registeredToken: string | null = null;
-
-        try {
-          const { data, error: signUpError } = await supabase.auth.signUp({
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
             email: cleanEmail,
             password,
-            options: {
-              data: {
-                name: name.trim() || cleanEmail.split('@')[0],
-              },
-            },
-          });
-
-          if (!signUpError && data?.user) {
-            registeredUser = {
-              id: data.user.id,
-              email: data.user.email || cleanEmail,
-              name: String(data.user.user_metadata?.name || name.trim() || cleanEmail.split('@')[0]),
-              avatar: data.user.user_metadata?.avatar_url,
-              joinedAt: new Date(data.user.created_at).getTime(),
-            };
-            if (data.session) {
-              registeredToken = data.session.access_token;
-            }
-          }
-        } catch {
-          // continue to backend
-        }
-
-        try {
-          const res = await fetch('/api/auth/register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              email: cleanEmail,
-              password,
-              name: name.trim() || cleanEmail.split('@')[0],
-            }),
-          });
-          const backendData = await res.json();
-          if (res.ok && backendData.success && backendData.user) {
-            registeredUser = backendData.user;
-            registeredToken = backendData.token || registeredToken;
-          }
-        } catch {
-          // ignore
-        }
-
-        if (registeredUser) {
-          const finalToken = registeredToken || `token_${Date.now()}_${Math.random().toString(36).substring(2)}`;
+            name: name.trim() || cleanEmail.split('@')[0],
+          }),
+        });
+        const backendData = await res.json().catch(() => ({}));
+        if (res.ok && backendData.success && backendData.user && backendData.token) {
           handleFinishAuth(
-            registeredUser,
-            finalToken,
-            `Pendaftaran berhasil! Selamat datang di Zhafx, ${registeredUser.name}.`
+            backendData.user,
+            backendData.token,
+            `Pendaftaran berhasil! Selamat datang di Zhafx, ${backendData.user.name}.`
           );
           return;
         }
 
-        throw new Error('Gagal mendaftarkan akun. Silakan periksa kembali email Anda.');
+        throw new Error(backendData.error || 'Gagal mendaftarkan akun. Silakan periksa kembali email Anda.');
       } else {
-        // Mode Login
-        let loggedUser: User | null = null;
-        let loggedToken: string | null = null;
-
-        try {
-          const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        const res = await fetch('/api/auth/login-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
             email: cleanEmail,
             password,
-          });
-
-          if (!signInError && data?.user && data.session) {
-            loggedUser = {
-              id: data.user.id,
-              email: data.user.email || cleanEmail,
-              name: String(data.user.user_metadata?.name || cleanEmail.split('@')[0]),
-              avatar: data.user.user_metadata?.avatar_url,
-              joinedAt: new Date(data.user.created_at).getTime(),
-            };
-            loggedToken = data.session.access_token;
-          }
-        } catch {
-          // continue to backend
-        }
-
-        if (!loggedUser) {
-          try {
-            const res = await fetch('/api/auth/login-password', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                email: cleanEmail,
-                password,
-              }),
-            });
-            const backendData = await res.json();
-            if (res.ok && backendData.success && backendData.user) {
-              loggedUser = backendData.user;
-              loggedToken = backendData.token;
-            }
-          } catch {
-            // ignore
-          }
-        }
-
-        if (loggedUser && loggedToken) {
+          }),
+        });
+        const backendData = await res.json().catch(() => ({}));
+        if (res.ok && backendData.success && backendData.user && backendData.token) {
           handleFinishAuth(
-            loggedUser,
-            loggedToken,
-            `Berhasil masuk! Selamat datang kembali, ${loggedUser.name}.`
+            backendData.user,
+            backendData.token,
+            `Berhasil masuk! Selamat datang kembali, ${backendData.user.name}.`
           );
           return;
         }
 
-        throw new Error('Email atau kata sandi tidak cocok. Silakan periksa kembali.');
+        throw new Error(backendData.error || 'Email atau kata sandi tidak cocok. Silakan periksa kembali.');
       }
     } catch (err: any) {
       setError(err?.message || 'Terjadi kesalahan saat memproses akun.');
@@ -253,25 +147,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = 'login' }) => 
       return;
     }
 
-    setIsLoading(true);
-    setError(null);
-    setSuccessMessage(null);
-
-    try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
-
-      if (resetError) throw resetError;
-
-      setSuccessMessage(
-        'Tautan atur ulang kata sandi telah dikirim ke email Anda! Silakan periksa kotak masuk atau spam.'
-      );
-    } catch (err: any) {
-      setError(err?.message || 'Gagal mengirim email reset. Pastikan email Anda terdaftar.');
-    } finally {
-      setIsLoading(false);
-    }
+    setError('Fitur reset kata sandi melalui email sedang tidak tersedia pada server lokal.');
   };
 
   return (

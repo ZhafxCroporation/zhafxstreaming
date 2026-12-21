@@ -16,7 +16,6 @@ import {
 } from 'react-icons/io5';
 import { storage } from '../lib/storage';
 import { User } from '../types';
-import { supabase } from '../lib/supabase';
 import { CONFIG } from '../config';
 
 interface AuthModalProps {
@@ -158,39 +157,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
       return;
     }
 
-    // 2. If no custom client ID, attempt Supabase Google OAuth provider
-    try {
-      // Clear any previous email session first to prevent session mixing
-      await supabase.auth.signOut().catch(() => {});
-      storage.clearAuth();
-
-      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/auth/google/callback`,
-          queryParams: {
-            prompt: 'select_account',
-            access_type: 'offline',
-          },
-        },
-      });
-
-      if (oauthError) {
-        throw oauthError;
-      }
-      if (data?.url) {
-        window.location.href = data.url;
-      }
-    } catch (err: any) {
-      setIsGoogleLoading(false);
-      console.warn('[Google Auth]:', err);
-      setError(
-        'Google Client ID sebelumnya telah dinonaktifkan oleh Google Cloud Console (Error 401: deleted_client). Silakan login dengan Email & Sandi di bawah, atau buat Client ID baru di Google Cloud Console.'
-      );
-    }
+    // 2. If no custom client ID is configured, show clear notice
+    setIsGoogleLoading(false);
+    setError(
+      'Login Google OAuth belum dikonfigurasi pada server ini. Silakan masuk menggunakan Email & Kata Sandi di bawah.'
+    );
   };
 
-  // Email/password auth handled with Supabase Auth + local backend fallback for reliable multi-account support
+  // Email/password auth handled by local Express backend
   const handlePasswordAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
@@ -208,150 +182,60 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
     setError(null);
     setSuccessMessage(null);
 
-    // Completely clear any previous session before authenticating new account
-    try {
-      await supabase.auth.signOut().catch(() => {});
-    } catch {}
     storage.clearAuth();
 
     try {
       if (mode === 'register') {
-        let registeredUser: User | null = null;
-        let registeredToken: string | null = null;
-
-        // 1. Try Supabase signUp
-        try {
-          const { data, error: signUpError } = await supabase.auth.signUp({
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: name.trim() || cleanEmail.split('@')[0],
             email: cleanEmail,
             password,
-            options: {
-              data: {
-                name: name.trim() || cleanEmail.split('@')[0],
-              },
-            },
-          });
-
-          if (!signUpError && data?.user) {
-            registeredUser = {
-              id: data.user.id,
-              email: data.user.email || cleanEmail,
-              name: String(data.user.user_metadata?.name || name.trim() || cleanEmail.split('@')[0]),
-              avatar: data.user.user_metadata?.avatar_url,
-              joinedAt: new Date(data.user.created_at).getTime(),
-            };
-            if (data.session) {
-              registeredToken = data.session.access_token;
-            }
-          }
-        } catch {
-          // continue to backend sync
+          }),
+        });
+        const serverData = await res.json().catch(() => ({}));
+        if (!res.ok || !serverData.success || !serverData.user || !serverData.token) {
+          throw new Error(serverData.error || 'Pendaftaran gagal. Silakan periksa kembali data Anda.');
         }
 
-        // 2. Also register in local server DB
-        try {
-          const res = await fetch('/api/auth/register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              name: name.trim() || cleanEmail.split('@')[0],
-              email: cleanEmail,
-              password,
-            }),
-          });
-          const serverData = await res.json().catch(() => ({}));
-          if (res.ok && serverData.success && serverData.user && serverData.token) {
-            registeredUser = serverData.user;
-            registeredToken = serverData.token;
-          }
-        } catch {}
-
-        if (registeredUser && registeredToken) {
-          handleFinishAuth(registeredUser, registeredToken, `Pendaftaran berhasil! Selamat datang, ${registeredUser.name}.`);
-        } else if (registeredUser) {
-          setIsLoading(false);
-          setSuccessMessage(
-            'Pendaftaran berhasil! Tautan konfirmasi telah dikirim ke email Anda. Silakan periksa kotak masuk atau spam.'
-          );
-        } else {
-          throw new Error('Pendaftaran gagal. Silakan periksa kembali data Anda.');
-        }
+        handleFinishAuth(
+          serverData.user,
+          serverData.token,
+          `Pendaftaran berhasil! Selamat datang, ${serverData.user.name}.`
+        );
       } else {
-        // Mode: 'login'
-        let loggedInUser: User | null = null;
-        let loggedInToken: string | null = null;
-        let lastErrorMsg = '';
-
-        // 1. Try Supabase Auth first
-        try {
-          const { data, error: signInError } = await supabase.auth.signInWithPassword({
-            email: cleanEmail,
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            login: cleanEmail,
             password,
-          });
-
-          if (!signInError && data?.session && data?.user) {
-            loggedInUser = {
-              id: data.user.id,
-              email: data.user.email || cleanEmail,
-              name: String(data.user.user_metadata?.name || cleanEmail.split('@')[0]),
-              avatar: data.user.user_metadata?.avatar_url,
-              joinedAt: new Date(data.user.created_at).getTime(),
-            };
-            loggedInToken = data.session.access_token;
-          } else if (signInError) {
-            lastErrorMsg = signInError.message;
-          }
-        } catch (sbErr: any) {
-          lastErrorMsg = sbErr?.message || '';
-        }
-
-        // 2. If not authenticated via Supabase, fallback to native server /api/auth/login
-        if (!loggedInUser || !loggedInToken) {
-          try {
-            const res = await fetch('/api/auth/login', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                login: cleanEmail,
-                password,
-              }),
-            });
-            const serverData = await res.json().catch(() => ({}));
-            if (res.ok && serverData.success && serverData.user && serverData.token) {
-              loggedInUser = serverData.user;
-              loggedInToken = serverData.token;
-            } else if (serverData.error) {
-              lastErrorMsg = serverData.error;
-            }
-          } catch {}
-        }
-
-        if (!loggedInUser || !loggedInToken) {
-          if (lastErrorMsg.includes('Invalid login credentials') || lastErrorMsg.includes('tidak cocok') || lastErrorMsg.includes('salah')) {
+          }),
+        });
+        const serverData = await res.json().catch(() => ({}));
+        if (!res.ok || !serverData.success || !serverData.user || !serverData.token) {
+          const msg = serverData.error || '';
+          if (msg.includes('Invalid login credentials') || msg.includes('tidak cocok') || msg.includes('salah')) {
             throw new Error('Email atau kata sandi tidak cocok. Silakan periksa kembali.');
-          } else if (lastErrorMsg.includes('Email not confirmed')) {
-            throw new Error('Email belum dikonfirmasi. Periksa kotak masuk untuk tautan verifikasi.');
-          } else {
-            throw new Error(lastErrorMsg || 'Email atau kata sandi tidak cocok. Silakan periksa kembali.');
           }
+          throw new Error(msg || 'Email atau kata sandi tidak cocok. Silakan periksa kembali.');
         }
 
-        handleFinishAuth(loggedInUser, loggedInToken, `Berhasil masuk! Selamat datang kembali, ${loggedInUser.name}.`);
+        handleFinishAuth(
+          serverData.user,
+          serverData.token,
+          `Berhasil masuk! Selamat datang kembali, ${serverData.user.name}.`
+        );
       }
     } catch (err: any) {
       setIsLoading(false);
-      let errMsg = err?.message || 'Autentikasi gagal. Silakan periksa data Anda.';
-      if (errMsg.includes('Invalid login credentials')) {
-        errMsg = 'Email atau kata sandi tidak cocok. Silakan periksa kembali.';
-      } else if (errMsg.includes('User already registered')) {
-        errMsg = 'Alamat email ini sudah terdaftar. Silakan pilih Masuk Akun.';
-      } else if (errMsg.includes('Email not confirmed')) {
-        errMsg = 'Email belum dikonfirmasi. Periksa kotak masuk untuk tautan verifikasi.';
-      }
-      setError(errMsg);
+      setError(err?.message || 'Autentikasi gagal. Silakan periksa data Anda.');
     }
   };
 
-  // Forgot password handler using Supabase resetPasswordForEmail
+  // Forgot password handler (disabled without email reset service)
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
@@ -361,28 +245,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
       return;
     }
 
-    setIsLoading(true);
-    setError(null);
-    setSuccessMessage(null);
-
-    try {
-      const redirectOrigin =
-        typeof window !== 'undefined' ? window.location.origin : 'https://zhafxstreaming.web.id';
-
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-        redirectTo: `${redirectOrigin}/reset-password`,
-      });
-
-      if (resetError) throw resetError;
-
-      setSuccessMessage(
-        'Tautan pemulihan kata sandi telah dikirim ke email Anda! Silakan periksa kotak masuk atau folder spam.'
-      );
-    } catch (err: any) {
-      setError(err?.message || 'Gagal mengirim email pemulihan. Pastikan email terdaftar.');
-    } finally {
-      setIsLoading(false);
-    }
+    setError('Fitur reset kata sandi melalui email sedang tidak tersedia pada server lokal.');
   };
 
   if (!isOpen) return null;
@@ -419,8 +282,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
               </h2>
               <p className="text-[11px] text-white/50 mt-1">
                 {mode === 'forgot'
-                  ? 'Kirim tautan pemulihan kata sandi'
-                  : 'Autentikasi Email & Kata Sandi (Supabase Auth)'}
+                  ? 'Informasi pemulihan kata sandi'
+                  : 'Autentikasi Email & Kata Sandi'}
               </p>
             </div>
           </div>
@@ -494,7 +357,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
         {mode === 'forgot' ? (
           <form onSubmit={handleForgotPassword} className="space-y-4 pt-1">
             <p className="text-xs text-white/70 leading-relaxed">
-              Masukkan alamat email terdaftar akun Anda. Kami akan mengirimkan tautan aman dari Supabase untuk menyetel ulang kata sandi Anda.
+              Masukkan alamat email terdaftar akun Anda untuk informasi pemulihan kata sandi.
             </p>
 
             <div className="space-y-1.5">
@@ -706,7 +569,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
         <div className="pt-2 border-t border-white/10 text-center">
           <p className="text-[10px] text-white/40 flex items-center justify-center gap-1">
             <Sparkles className="w-3 h-3 text-white/60" />
-            <span>ZhafxStreaming &mdash; Autentikasi serverless aman dengan Supabase.</span>
+            <span>ZhafxStreaming &mdash; Autentikasi akun server lokal.</span>
           </p>
         </div>
       </div>

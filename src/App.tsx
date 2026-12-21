@@ -101,54 +101,6 @@ function AppLayout() {
           // Keep existing local user on offline or temporary network hiccups
         });
     }
-
-    // 3. Dynamically sync Supabase session if present without blocking initial paint
-    let authSub: any = null;
-    import('./lib/supabase')
-      .then(({ supabase }) => {
-        supabase.auth
-          .getSession()
-          .then(({ data: { session } = { data: { session: null } } }) => {
-            if (!session?.user) return;
-            const authUser = session.user;
-            storage.saveToken(session.access_token);
-            storage.saveUser({
-              id: authUser.id,
-              email: authUser.email || '',
-              name: String(authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Pengguna'),
-              avatar: authUser.user_metadata?.avatar_url,
-              joinedAt: new Date(authUser.created_at).getTime(),
-            });
-          })
-          .catch(() => {});
-
-        const { data } = supabase.auth.onAuthStateChange((event, session) => {
-          if (event === 'SIGNED_OUT') {
-            storage.clearAuth();
-            return;
-          }
-
-          if (session?.user && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED')) {
-            const authUser = session.user;
-            storage.saveToken(session.access_token);
-            storage.saveUser({
-              id: authUser.id,
-              email: authUser.email || '',
-              name: String(authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Pengguna'),
-              avatar: authUser.user_metadata?.avatar_url,
-              joinedAt: new Date(authUser.created_at).getTime(),
-            });
-          }
-        });
-        authSub = data?.subscription;
-      })
-      .catch(() => {});
-
-    return () => {
-      try {
-        authSub?.unsubscribe?.();
-      } catch {}
-    };
   }, []);
 
   // Hide Navbar, BottomNav, and Footer in player mode for true cinematic fullscreen

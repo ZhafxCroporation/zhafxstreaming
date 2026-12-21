@@ -16,7 +16,6 @@ import {
   IoSparkles as Sparkles,
 } from 'react-icons/io5';
 import { storage } from '../lib/storage';
-import { supabase } from '../lib/supabase';
 import { User } from '../types';
 
 interface ProfileModalProps {
@@ -126,26 +125,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     try {
       const activeToken = storage.getToken();
 
-      // 1. Update in Supabase session if authenticated via Supabase
-      try {
-        const { data: sessionData } = await supabase.auth.getSession();
-        if (sessionData?.session?.user) {
-          const userUpdates: { data: { name: string; avatar_url?: string }; password?: string } = {
-            data: {
-              name: cleanName,
-              avatar_url: avatar || undefined,
-            },
-          };
-          if (newPassword) {
-            userUpdates.password = newPassword;
-          }
-          await supabase.auth.updateUser(userUpdates);
-        }
-      } catch (sbErr) {
-        console.warn('[ProfileModal] Supabase updateUser info:', sbErr);
-      }
-
-      // 2. Update in Express backend Auth DB
+      // 1. Update in Express backend Auth DB
       try {
         await fetch('/api/auth/update-profile', {
           method: 'POST',
@@ -203,11 +183,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           },
         });
       } catch {}
-      try {
-        await supabase.auth.signOut();
-      } catch {
-        // silent
-      }
       storage.clearAuth();
       setCurrentUser(null);
       window.dispatchEvent(new Event('zhafx_auth_change'));

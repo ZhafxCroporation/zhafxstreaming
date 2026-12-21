@@ -122,12 +122,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenFeatures, onOpenAuth }) =>
     } catch {
       // silent
     }
-    try {
-      const { supabase } = await import('../lib/supabase');
-      await supabase.auth.signOut();
-    } catch {
-      // silent
-    }
     storage.clearAuth();
     setUser(null);
     setIsProfileMenuOpen(false);

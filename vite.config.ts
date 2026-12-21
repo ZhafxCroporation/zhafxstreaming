@@ -42,9 +42,6 @@ export default defineConfig(() => {
               if (id.includes('react-icons') || id.includes('lucide-react')) {
                 return 'vendor-icons';
               }
-              if (id.includes('@supabase')) {
-                return 'vendor-supabase';
-              }
               if (
                 id.includes('react') ||
                 id.includes('react-dom') ||

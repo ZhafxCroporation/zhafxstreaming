@@ -29,7 +29,6 @@ import {
   IoFilterOutline as FilterIcon,
 } from 'react-icons/io5';
 import { storage } from '../lib/storage';
-import { supabase } from '../lib/supabase';
 import { User } from '../types';
 import { checkIsAdminEmail } from '../config';
 
@@ -101,7 +100,6 @@ export const DashboardPage: React.FC = () => {
   const [adminUsers, setAdminUsers] = useState<any[]>([]);
   const [adminNotes, setAdminNotes] = useState<any[]>([]);
   const [newNoteTitle, setNewNoteTitle] = useState('');
-  const [notesTableCreated, setNotesTableCreated] = useState(false);
   const [activeAdminTab, setActiveAdminTab] = useState<'comments' | 'notes' | 'users' | 'database'>('comments');
   const [commentSearch, setCommentSearch] = useState('');
   const [commentRatingFilter, setCommentRatingFilter] = useState<'all' | '5' | '4' | '3' | '2' | '1'>('all');
@@ -150,7 +148,6 @@ export const DashboardPage: React.FC = () => {
       if (notesRes.ok) {
         const nData = await notesRes.json();
         setAdminNotes(nData.notes || []);
-        setNotesTableCreated(Boolean(nData.tableCreated));
       }
     } catch (err) {
       console.warn('[Admin Panel load error]:', err);
@@ -192,7 +189,7 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleAdminDeleteComment = async (commentId: string) => {
-    if (!confirm('Hapus komentar ini secara permanen dari Supabase & server?')) return;
+    if (!confirm('Hapus komentar ini secara permanen dari server?')) return;
     const token = storage.getToken() || '';
     try {
       const res = await fetch(`/api/admin/comments/${commentId}`, {
@@ -312,26 +309,7 @@ export const DashboardPage: React.FC = () => {
     try {
       const activeToken = storage.getToken();
 
-      // 1. Supabase Auth update
-      try {
-        const { data: sessionData } = await supabase.auth.getSession();
-        if (sessionData?.session?.user) {
-          const userUpdates: { data: { name: string; avatar_url?: string }; password?: string } = {
-            data: {
-              name: cleanName,
-              avatar_url: avatar || undefined,
-            },
-          };
-          if (newPassword) {
-            userUpdates.password = newPassword;
-          }
-          await supabase.auth.updateUser(userUpdates);
-        }
-      } catch (sbErr) {
-        console.warn('[DashboardPage] Supabase updateUser warning:', sbErr);
-      }
-
-      // 2. Express backend Auth DB update
+      // 1. Express backend Auth DB update
       try {
         await fetch('/api/auth/update-profile', {
           method: 'POST',
@@ -349,7 +327,7 @@ export const DashboardPage: React.FC = () => {
         console.warn('[DashboardPage] Backend update-profile warning:', apiErr);
       }
 
-      // 3. Update localStorage and broadcast
+      // 2. Update localStorage and broadcast
       const updatedUser: User = {
         id: currentUser?.id || 'usr_' + Date.now(),
         email: currentUser?.email || email || 'user@zhafx.id',
@@ -384,9 +362,6 @@ export const DashboardPage: React.FC = () => {
           Authorization: `Bearer ${storage.getToken() || ''}`,
         },
       });
-    } catch {}
-    try {
-      await supabase.auth.signOut();
     } catch {}
     storage.clearAuth();
     setCurrentUser(null);
@@ -677,7 +652,7 @@ export const DashboardPage: React.FC = () => {
         </form>
       </motion.div>
 
-      {/* 9. Dedicated Administrator Panel (Supabase & Moderasi) */}
+      {/* 9. Dedicated Administrator Panel (Penyimpanan Lokal & Moderasi) */}
       {isAdmin && (
         <motion.div
           variants={cardVariants}
@@ -700,7 +675,7 @@ export const DashboardPage: React.FC = () => {
                   </span>
                 </div>
                 <p className="text-xs text-zinc-400 mt-0.5">
-                  Koneksi Database Supabase &bull; Moderasi Komentar & Pengguna
+                  Penyimpanan Server Lokal &bull; Moderasi Komentar & Pengguna
                 </p>
               </div>
             </div>
@@ -720,15 +695,15 @@ export const DashboardPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1">
               <div className="flex items-center justify-between text-zinc-400">
-                <span className="text-[11px]">Database Supabase</span>
+                <span className="text-[11px]">Database Lokal</span>
                 <ServerIcon className="w-4 h-4 text-emerald-400" />
               </div>
               <p className="text-sm font-semibold text-emerald-400 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                Terhubung (@supabase/server)
+                Penyimpanan JSON Server
               </p>
-              <p className="text-[10px] text-zinc-500 truncate" title="xjyzfunqiazlayivjsxj.supabase.co">
-                xjyzfunqiazlayivjsxj.supabase.co
+              <p className="text-[10px] text-zinc-500 truncate" title="data/auth_db.json">
+                data/auth_db.json
               </p>
             </div>
 
@@ -740,7 +715,7 @@ export const DashboardPage: React.FC = () => {
               <p className="text-lg font-bold text-white">
                 {adminStats?.totalComments ?? adminComments.length} Komentar
               </p>
-              <p className="text-[10px] text-zinc-400">Tersinkronisasi ke Supabase & DB lokal</p>
+              <p className="text-[10px] text-zinc-400">Tersimpan di server lokal</p>
             </div>
 
             <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1">
@@ -751,7 +726,7 @@ export const DashboardPage: React.FC = () => {
               <p className="text-lg font-bold text-white">
                 {adminStats?.totalUsers ?? adminUsers.length} Akun
               </p>
-              <p className="text-[10px] text-zinc-400">Akun terverifikasi di server</p>
+              <p className="text-[10px] text-zinc-400">Akun terdaftar di server lokal</p>
             </div>
           </div>
 
@@ -777,7 +752,7 @@ export const DashboardPage: React.FC = () => {
                   : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
               }`}
             >
-              Supabase Notes ({adminNotes.length})
+              Catatan Admin ({adminNotes.length})
             </button>
             <button
               type="button"
@@ -799,7 +774,7 @@ export const DashboardPage: React.FC = () => {
                   : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
               }`}
             >
-              Info Supabase
+              Info Penyimpanan
             </button>
           </div>
 
@@ -921,15 +896,9 @@ export const DashboardPage: React.FC = () => {
                                     Admin
                                   </span>
                                 )}
-                                {comm.source === 'supabase' ? (
-                                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-medium">
-                                    Supabase DB
-                                  </span>
-                                ) : (
-                                  <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] font-medium">
-                                    Server Sync
-                                  </span>
-                                )}
+                                <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] font-medium">
+                                  Server Lokal
+                                </span>
                               </div>
                               {comm.userEmail && (
                                 <p className="text-[10px] text-zinc-500 truncate">{comm.userEmail}</p>
@@ -1009,15 +978,15 @@ export const DashboardPage: React.FC = () => {
             </div>
           )}
 
-          {/* Tab: Supabase Notes */}
+          {/* Tab: Catatan Admin */}
           {activeAdminTab === 'notes' && (
             <div className="space-y-4">
               {/* Status Header */}
               <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 text-xs">
                 <div className="flex items-center gap-2">
-                  <span className={`w-2 h-2 rounded-full ${notesTableCreated ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                  <span className="w-2 h-2 rounded-full bg-sky-400" />
                   <span className="text-white font-semibold">
-                    {notesTableCreated ? 'Tabel public.notes Terhubung di Supabase' : 'Tabel public.notes Mode Sinkronisasi / Fallback'}
+                    Catatan Admin (Memori Server Lokal)
                   </span>
                 </div>
                 <span className="text-[10px] text-zinc-400 font-mono">
@@ -1031,7 +1000,7 @@ export const DashboardPage: React.FC = () => {
                   type="text"
                   value={newNoteTitle}
                   onChange={(e) => setNewNoteTitle(e.target.value)}
-                  placeholder="Tambah catatan baru ke Supabase..."
+                  placeholder="Tambah catatan admin baru..."
                   className="flex-1 h-11 px-4 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white focus:outline-none focus:border-white transition-colors placeholder:text-zinc-500"
                 />
                 <button
@@ -1069,35 +1038,13 @@ export const DashboardPage: React.FC = () => {
                 ))}
               </div>
 
-              {/* Raw JSON Pre Output (as requested in Supabase quickstart) */}
+              {/* Raw JSON Preview */}
               <div className="space-y-1.5 pt-2">
                 <span className="text-[11px] font-semibold text-zinc-400 block">
-                  Hasil Query Langsung Supabase &lt;pre&gt;:
+                  Data Catatan (JSON):
                 </span>
                 <pre className="p-3.5 rounded-2xl bg-black/40 border border-white/10 text-[11px] text-emerald-400 font-mono overflow-x-auto max-h-48 scrollbar-thin">
                   {JSON.stringify(adminNotes, null, 2)}
-                </pre>
-              </div>
-
-              {/* SQL Setup Helper */}
-              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-200/90 space-y-2">
-                <div className="flex items-center gap-1.5 font-bold text-emerald-300">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>Script SQL Tabel Supabase (Jalankan di Supabase SQL Editor jika belum):</span>
-                </div>
-                <pre className="p-3 rounded-xl bg-black/50 border border-emerald-500/30 text-[10px] font-mono text-emerald-300 overflow-x-auto select-all">
-{`create table notes (
-  id bigint primary key generated always as identity,
-  title text not null
-);
-
-insert into notes (title) values
-  ('Today I created a Supabase project.'),
-  ('I added some data and queried it from Next.js.'),
-  ('It was awesome!');
-
-alter table notes enable row level security;
-create policy "public can read notes" on public.notes for select to anon using (true);`}
                 </pre>
               </div>
             </div>
@@ -1144,24 +1091,24 @@ create policy "public can read notes" on public.notes for select to anon using (
             </div>
           )}
 
-          {/* Tab 3: Database & Supabase Details */}
+          {/* Tab 3: Local Storage Info */}
           {activeAdminTab === 'database' && (
             <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3 text-xs leading-relaxed">
-              <div className="flex items-center gap-2 text-emerald-400 font-bold">
+              <div className="flex items-center gap-2 text-sky-400 font-bold">
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Supabase Backend & Database Terkonfigurasi</span>
+                <span>Penyimpanan Server Lokal Aktif</span>
               </div>
               <p className="text-zinc-300">
-                Backend terhubung ke project Supabase: <span className="font-mono text-white">xjyzfunqiazlayivjsxj</span> menggunakan paket <span className="font-mono text-emerald-300">@supabase/server</span> dan <span className="font-mono text-emerald-300">@supabase/supabase-js</span>.
+                Database Supabase telah dihapus. Data akun, komentar, dan progres tontonan kini dikelola secara lokal melalui file JSON di folder <span className="font-mono text-white">data/</span> pada server Express. Catatan admin disimpan sementara di memori server dan akan direset saat server dimulai ulang.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 text-[11px]">
                 <div className="p-2.5 rounded-xl bg-black/30 border border-white/5 space-y-1">
-                  <span className="text-zinc-400 block font-semibold">Project Endpoint:</span>
-                  <span className="font-mono text-zinc-300 break-all">https://xjyzfunqiazlayivjsxj.supabase.co</span>
+                  <span className="text-zinc-400 block font-semibold">File Penyimpanan:</span>
+                  <span className="font-mono text-zinc-300 break-all">data/auth_db.json, data/watch_progress.json</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-black/30 border border-white/5 space-y-1">
-                  <span className="text-zinc-400 block font-semibold">Tabel Terkelola:</span>
-                  <span className="font-mono text-zinc-300">comments, users, watch_progress</span>
+                  <span className="text-zinc-400 block font-semibold">Sifat Data:</span>
+                  <span className="font-mono text-zinc-300">Lokal & sementara (reset saat container restart)</span>
                 </div>
               </div>
             </div>

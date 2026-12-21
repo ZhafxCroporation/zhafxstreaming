@@ -17,7 +17,6 @@ import {
 import { HomeSimpleIcon } from './icons/HomeSimpleIcon';
 import { Logo } from './Logo';
 import { storage } from '../lib/storage';
-import { supabase } from '../lib/supabase';
 import { User } from '../types';
 
 interface QuickFeaturesModalProps {
@@ -81,11 +80,6 @@ export const QuickFeaturesModal: React.FC<QuickFeaturesModalProps> = ({
           Authorization: `Bearer ${storage.getToken() || ''}`,
         },
       });
-    } catch {
-      // silent
-    }
-    try {
-      await supabase.auth.signOut();
     } catch {
       // silent
     }

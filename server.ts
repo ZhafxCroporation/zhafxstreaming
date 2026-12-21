@@ -6,7 +6,6 @@ import { GoogleGenAI } from '@google/genai';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import fs from 'fs';
-import { createClient } from '@supabase/supabase-js';
 import {
   createAndSendOtp,
   verifyOtpAndAuthenticate,
@@ -44,16 +43,6 @@ import {
 } from './src/lib/servers.ts';
 
 dotenv.config();
-
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://xjyzfunqiazlayivjsxj.supabase.co';
-const SUPABASE_KEY =
-  process.env.SUPABASE_SECRET_KEY ||
-  process.env.SUPABASE_PUBLISHABLE_KEY ||
-  'sb_publishable_l3QQ3rkxCcKEcXfhDgEweA_Ar5lEZ6K';
-
-const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { autoRefreshToken: false, persistSession: false },
-});
 
 const ADMIN_EMAILS = [
   'zhafxadmin@gmail.com',
@@ -1587,38 +1576,6 @@ app.get('/api/comments', async (req: Request, res: Response) => {
     return false;
   };
 
-  let supabaseComments: any[] = [];
-  let fetchedFromSupabase = false;
-
-  if (supabaseAdmin) {
-    try {
-      const { data, error } = await supabaseAdmin
-        .from('comments')
-        .select('*')
-        .eq('content_id', contentId)
-        .order('created_at', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        supabaseComments = data.map((comment) => ({
-          id: comment.id,
-          contentId: comment.content_id,
-          contentTitle: comment.content_title || comment.title || undefined,
-          mediaType: comment.media_type,
-          userId: comment.user_id,
-          userName: comment.user_name,
-          userEmail: comment.user_email || undefined,
-          text: comment.text || undefined,
-          rating: comment.rating || undefined,
-          createdAt: new Date(comment.created_at).getTime(),
-          isAdmin: checkCommentAdmin(comment),
-        }));
-        fetchedFromSupabase = true;
-      }
-    } catch {
-      // Fallback gracefully
-    }
-  }
-
   const localComments = (db.comments || [])
     .filter((c) => c.contentId === contentId)
     .map((c) => ({
@@ -1626,16 +1583,6 @@ app.get('/api/comments', async (req: Request, res: Response) => {
       isAdmin: checkCommentAdmin(c),
     }))
     .sort((a, b) => b.createdAt - a.createdAt);
-
-  if (fetchedFromSupabase && supabaseComments.length > 0) {
-    const map = new Map<string, any>();
-    supabaseComments.forEach((c) => map.set(c.id, c));
-    localComments.forEach((c) => {
-      if (!map.has(c.id)) map.set(c.id, c);
-    });
-    const combined = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    return res.json({ success: true, comments: combined });
-  }
 
   return res.json({ success: true, comments: localComments });
 });
@@ -1683,44 +1630,6 @@ app.post('/api/comments', async (req: Request, res: Response) => {
   db.comments.push(newComment);
   writeAuthDb(db);
 
-  // Sync to Supabase
-  if (supabaseAdmin) {
-    try {
-      const { data, error } = await supabaseAdmin.from('comments').insert({
-        id: newCommentId,
-        content_id: String(contentId),
-        content_title: resolvedTitle || null,
-        media_type: String(mediaType || 'movie'),
-        user_id: userId,
-        user_name: userName,
-        user_email: authorEmail || null,
-        text: cleanText || null,
-        rating: numericRating ?? null,
-      }).select().single();
-
-      if (!error && data) {
-        return res.status(201).json({
-          success: true,
-          comment: {
-            id: data.id,
-            contentId: data.content_id,
-            contentTitle: data.content_title || resolvedTitle,
-            mediaType: data.media_type,
-            userId: data.user_id,
-            userName: data.user_name,
-            userEmail: data.user_email || authorEmail,
-            text: data.text || undefined,
-            rating: data.rating || undefined,
-            createdAt: new Date(data.created_at).getTime(),
-            isAdmin: Boolean(isAuthorAdmin),
-          },
-        });
-      }
-    } catch (sbErr) {
-      console.warn('[Supabase Insert Comment Warning]:', sbErr);
-    }
-  }
-
   return res.status(201).json({ success: true, comment: newComment });
 });
 
@@ -1745,27 +1654,16 @@ app.delete(['/api/comments/:id', '/api/admin/comments/:id'], async (req: Request
     writeAuthDb(db);
   }
 
-  if (supabaseAdmin) {
-    try {
-      await supabaseAdmin.from('comments').delete().eq('id', commentId);
-    } catch (sbErr) {
-      console.warn('[Supabase Delete Comment Warning]:', sbErr);
-    }
-  }
-
   return res.json({ success: true, message: 'Komentar berhasil dihapus.' });
 });
 
 // ==========================================
-// Admin Dedicated Endpoints (Database, Moderasi, Users)
+// Admin Dedicated Endpoints (Local Storage, Moderasi, Users)
 // ==========================================
 app.get('/api/admin/check', (req: Request, res: Response) => {
   const isAdmin = checkIsAdmin(req);
   return res.json({
     isAdmin,
-    supabaseConfigured: true,
-    supabaseUrl: SUPABASE_URL,
-    projectRef: 'xjyzfunqiazlayivjsxj',
   });
 });
 
@@ -1775,20 +1673,7 @@ app.get('/api/admin/stats', async (req: Request, res: Response) => {
   }
 
   const db = readAuthDb();
-  let supabaseCommentsCount = 0;
-  let supabaseConnected = false;
-
-  if (supabaseAdmin) {
-    try {
-      const { count, error } = await supabaseAdmin.from('comments').select('*', { count: 'exact', head: true });
-      if (!error) {
-        supabaseCommentsCount = count || 0;
-        supabaseConnected = true;
-      }
-    } catch {}
-  }
-
-  const totalComments = Math.max(supabaseCommentsCount, (db.comments || []).length);
+  const totalComments = (db.comments || []).length;
   const totalUsers = db.users.length;
   const progressDb = readProgressDb();
 
@@ -1797,11 +1682,6 @@ app.get('/api/admin/stats', async (req: Request, res: Response) => {
     totalComments,
     totalUsers,
     totalProgress: progressDb.length,
-    supabase: {
-      connected: supabaseConnected,
-      url: SUPABASE_URL,
-      project: 'xjyzfunqiazlayivjsxj',
-    },
   });
 });
 
@@ -1811,56 +1691,6 @@ app.get('/api/admin/comments', async (req: Request, res: Response) => {
   }
 
   const localDb = readAuthDb();
-  let comments: any[] = [];
-  const userMap = new Map<string, string>();
-
-  if (supabaseAdmin) {
-    try {
-      // 1. Resolve user names from Supabase users table
-      const { data: usersData } = await supabaseAdmin.from('users').select('id, name, email');
-      if (usersData && Array.isArray(usersData)) {
-        usersData.forEach((u) => {
-          userMap.set(u.id, u.name || (u.email ? u.email.split('@')[0] : 'Pengguna'));
-        });
-      }
-
-      // 2. Query comments from Supabase
-      const { data, error } = await supabaseAdmin
-        .from('comments')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(100);
-
-      if (!error && Array.isArray(data)) {
-        comments = data.map((c) => {
-          const authorUser = (localDb.users || []).find((u) => u.id === c.user_id) || (localDb.users || []).find((u) => u.name === c.user_name);
-          const authorEmail = c.user_email || authorUser?.email || '';
-          const isCommentAdmin = Boolean(
-            c.is_admin === true ||
-            (authorEmail && ADMIN_EMAILS.includes(authorEmail.toLowerCase())) ||
-            (c.user_name && String(c.user_name).toLowerCase().includes('admin'))
-          );
-          return {
-            id: c.id,
-            contentId: c.content_id || c.post_id || 'Umum',
-            contentTitle: c.content_title || c.title || undefined,
-            mediaType: c.media_type || 'movie',
-            userId: c.user_id,
-            userName: c.user_name || userMap.get(c.user_id) || 'Pengguna Terdaftar',
-            userEmail: authorEmail || undefined,
-            text: c.text || c.body || '(Tidak ada teks)',
-            rating: c.rating ? Number(c.rating) : 5,
-            createdAt: new Date(c.created_at).getTime(),
-            source: 'supabase',
-            isAdmin: isCommentAdmin,
-          };
-        });
-      }
-    } catch (err) {
-      console.warn('[Admin Comments Supabase Error]:', err);
-    }
-  }
-
   const localComments = (localDb.comments || []).map((c: any) => {
     const authorUser = (localDb.users || []).find((u) => u.id === c.userId);
     const authorEmail = c.userEmail || authorUser?.email || '';
@@ -1877,18 +1707,8 @@ app.get('/api/admin/comments', async (req: Request, res: Response) => {
     };
   });
 
-  const map = new Map<string, any>();
-  // Supabase comments
-  comments.forEach((c) => map.set(c.id, c));
-  // Local comments
-  localComments.forEach((c) => {
-    if (!map.has(c.id)) {
-      map.set(c.id, c);
-    }
-  });
-
-  const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  return res.json({ success: true, comments: merged, total: merged.length });
+  const sorted = localComments.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return res.json({ success: true, comments: sorted, total: sorted.length });
 });
 
 app.get('/api/admin/users', (req: Request, res: Response) => {
@@ -1908,38 +1728,16 @@ app.get('/api/admin/users', (req: Request, res: Response) => {
 });
 
 // ==========================================
-// Supabase Notes API (Quickstart & Admin Notes)
+// Admin Notes API (Local In-Memory Store)
 // ==========================================
-const DEFAULT_SAMPLE_NOTES = [
-  { id: 1, title: 'Today I created a Supabase project.' },
-  { id: 2, title: 'I added some data and queried it from Next.js.' },
-  { id: 3, title: 'It was awesome!' },
-];
-
-let inMemoryNotes = [...DEFAULT_SAMPLE_NOTES];
+let inMemoryNotes: Array<{ id: number; title: string }> = [];
 
 app.get('/api/notes', async (_req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/json');
-  if (supabaseAdmin) {
-    try {
-      const { data, error } = await supabaseAdmin.from('notes').select('*').order('id', { ascending: true });
-      if (!error && Array.isArray(data)) {
-        return res.json({
-          success: true,
-          notes: data.length > 0 ? data : inMemoryNotes,
-          source: 'supabase',
-          tableCreated: true,
-        });
-      }
-    } catch {}
-  }
-
   return res.json({
     success: true,
     notes: inMemoryNotes,
-    source: 'local_fallback',
-    tableCreated: false,
-    message: 'Tabel public.notes belum dibuat di Supabase SQL Editor.',
+    source: 'local',
   });
 });
 
@@ -1950,22 +1748,9 @@ app.post('/api/notes', async (req: Request, res: Response) => {
     return res.status(400).json({ success: false, error: 'Judul catatan tidak boleh kosong.' });
   }
 
-  const cleanTitle = title.trim();
-  let createdNote: any = null;
-
-  if (supabaseAdmin) {
-    try {
-      const { data, error } = await supabaseAdmin.from('notes').insert({ title: cleanTitle }).select('*').single();
-      if (!error && data) {
-        createdNote = data;
-        return res.status(201).json({ success: true, note: createdNote, source: 'supabase' });
-      }
-    } catch {}
-  }
-
-  createdNote = {
+  const createdNote = {
     id: inMemoryNotes.length > 0 ? Math.max(...inMemoryNotes.map((n) => Number(n.id) || 0)) + 1 : 1,
-    title: cleanTitle,
+    title: title.trim(),
   };
   inMemoryNotes.push(createdNote);
 
@@ -1975,13 +1760,6 @@ app.post('/api/notes', async (req: Request, res: Response) => {
 app.delete('/api/notes/:id', async (req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/json');
   const id = req.params.id;
-
-  if (supabaseAdmin) {
-    try {
-      await supabaseAdmin.from('notes').delete().eq('id', id);
-    } catch {}
-  }
-
   inMemoryNotes = inMemoryNotes.filter((n) => String(n.id) !== String(id));
   return res.json({ success: true, message: 'Catatan berhasil dihapus.' });
 });

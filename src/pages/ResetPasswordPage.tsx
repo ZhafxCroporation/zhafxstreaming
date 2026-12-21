@@ -8,7 +8,6 @@ import {
   IoArrowForwardOutline as ArrowRight,
   IoKeyOutline as KeyIcon,
 } from 'react-icons/io5';
-import { supabase } from '../lib/supabase';
 
 export const ResetPasswordPage: React.FC = () => {
   const navigate = useNavigate();
@@ -35,18 +34,7 @@ export const ResetPasswordPage: React.FC = () => {
     setSuccess(null);
 
     try {
-      const { error: updateError } = await supabase.auth.updateUser({
-        password,
-      });
-
-      if (updateError) throw updateError;
-
-      setSuccess('Kata sandi berhasil diperbarui! Anda akan diarahkan ke beranda...');
-      setTimeout(() => {
-        navigate('/');
-      }, 2000);
-    } catch (err: any) {
-      setError(err?.message || 'Gagal memperbarui kata sandi. Tautan mungkin telah kedaluwarsa.');
+      setError('Fitur reset kata sandi melalui email sedang tidak tersedia setelah penghapusan database Supabase.');
     } finally {
       setIsLoading(false);
     }
