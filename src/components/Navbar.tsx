@@ -12,6 +12,7 @@ import {
   IoShieldCheckmarkOutline,
 } from 'react-icons/io5';
 import { Logo } from './Logo';
+import { ChristmasFairyLights } from './ChristmasDecor';
 import { storage } from '../lib/storage';
 import { User } from '../types';
 import { checkIsAdminEmail } from '../config';
@@ -336,6 +337,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenFeatures, onOpenAuth }) =>
           )}
         </div>
       </div>
+
+      {/* Subtle twinkling Christmas fairy lights hanging under the floating pill */}
+      <ChristmasFairyLights />
 
       {isProfileModalOpen && (
         <React.Suspense fallback={null}>

@@ -9,6 +9,7 @@ import { CinematicIntro } from './components/CinematicIntro';
 import { LiquidBackground } from './components/LiquidBackground';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ActiveMediaProvider } from './context/ActiveMediaContext';
+import { ChristmasSnowfall } from './components/ChristmasDecor';
 import { storage } from './lib/storage';
 
 // HomePage is imported directly for instant FCP and LCP
@@ -200,6 +201,9 @@ function AppLayout() {
       {/* Global Offline Network Status Alert */}
       <OfflineIndicator />
 
+      {/* Lightweight GPU-composited Christmas snowfall (hidden in player mode) */}
+      {!isPlayerMode && <ChristmasSnowfall />}
+
       {/* Cinematic Logo Intro Animation -> on complete immediately triggers Saweria modal -> Homepage */}
       <CinematicIntro onComplete={handleIntroComplete} />
 
@@ -221,14 +225,14 @@ function AppLayout() {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={location.pathname}
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
+              exit={{ opacity: 0, y: -6 }}
               transition={{
-                duration: 0.32,
+                duration: 0.2,
                 ease: [0.16, 1, 0.3, 1], // iOS fluid spring physics curve
               }}
-              className="w-full flex-1 flex flex-col will-change-[transform,opacity]"
+              className="w-full flex-1 flex flex-col"
             >
               <Routes location={location}>
                 <Route path="/" element={<HomePage />} />

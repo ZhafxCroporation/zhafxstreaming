@@ -36,7 +36,7 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({ item, className
 
   const detailPath = `/detail/${item.type}/${item.id}`;
 
-  const lastHistory = storage.getHistory().find((h) => h.id === item.id);
+  const lastHistory = storage.getLatestHistoryById(item.id);
   const targetSeason = item.season ?? lastHistory?.season ?? 1;
   const targetEpisode = item.episode ?? lastHistory?.episode ?? 1;
 
@@ -174,7 +174,7 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({ item, className
           <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none gap-1 z-10">
             <div className="flex items-center gap-1">
               {item.rating && parseFloat(item.rating) > 0 ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] font-semibold border border-white/10 group-hover:border-white/20 transition-colors">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-semibold border border-white/12 group-hover:border-white/25 transition-colors">
                   <Star className="w-2.5 h-2.5 fill-current text-[#FFB224]" />
                   <span>{item.rating}</span>
                 </span>
@@ -188,7 +188,7 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({ item, className
             </div>
 
             {showType && (
-              <span className="px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-white/90 text-[10px] font-medium border border-white/10">
+              <span className="px-2 py-0.5 rounded-full bg-black/75 text-white/90 text-[10px] font-medium border border-white/12">
                 {typeLabel}
               </span>
             )}
@@ -197,7 +197,7 @@ export const MediaCard: React.FC<MediaCardProps> = React.memo(({ item, className
           {/* Continue Watching / Playback Progress Bar */}
           {hasResumePoint && progressPercent !== undefined && progressPercent > 0 && progressPercent < 95 && (
             <div className="absolute bottom-0 inset-x-0 z-20 pointer-events-none">
-              <div className="w-full h-1 sm:h-1.5 bg-black/80 backdrop-blur-xs overflow-hidden">
+              <div className="w-full h-1 sm:h-1.5 bg-black/80 overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-amber-500 to-[#FFB224] rounded-r-full shadow-[0_0_8px_rgba(255,178,36,0.7)] transition-all duration-300"
                   style={{ width: `${Math.min(100, Math.max(4, progressPercent))}%` }}

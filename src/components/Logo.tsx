@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { ChristmasSantaHat } from './ChristmasDecor';
 
 interface LogoProps {
   className?: string;
@@ -22,7 +23,12 @@ export const Logo: React.FC<LogoProps> = ({
   const height = Math.round(showIconOnly ? 40 * scale : 42 * scale);
 
   const logoSvg = (
-    <div className={`inline-flex items-center select-none group ${className}`}>
+    <div className={`relative inline-flex items-center select-none group ${className}`}>
+      {!showIconOnly && (size === 'md' || size === 'sm' || size === 'lg') && (
+        <ChristmasSantaHat
+          className="absolute -top-2 -left-1.5 w-6 h-5 sm:w-7 sm:h-5 -rotate-12 z-10 drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]"
+        />
+      )}
       {showIconOnly ? (
         /* Standalone Minimalist Arrow-X Icon Glyph (Solid White) */
         <svg

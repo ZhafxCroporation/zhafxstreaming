@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { IoPlay as Play, IoHeart as Heart } from 'react-icons/io5';
 import { Logo } from './Logo';
+import { ChristmasHollySprig } from './ChristmasDecor';
 import { CONFIG } from '../config';
 
 export const Footer: React.FC = () => {
@@ -66,8 +67,9 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Copyright notice section - Apple Liquid Glass Container with WCAG AA Contrast */}
-        <div className="p-4 sm:p-5 rounded-[22px] liquid-glass liquid-specular text-xs text-zinc-300 space-y-1.5 shadow-sm">
-          <span className="font-semibold text-white block">Pemberitahuan Hak Cipta:</span>
+        <div className="relative p-4 sm:p-5 rounded-[22px] liquid-glass liquid-specular text-xs text-zinc-300 space-y-1.5 shadow-sm overflow-hidden">
+          <ChristmasHollySprig className="w-10 h-6 absolute top-2.5 right-3 opacity-85" />
+          <span className="font-semibold text-white block pr-12">Pemberitahuan Hak Cipta:</span>
           <p className="leading-relaxed">
             {CONFIG.DISCLAIMER}
           </p>

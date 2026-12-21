@@ -2,57 +2,67 @@ import { useState, useEffect, useCallback } from 'react';
 import { storage } from '../lib/storage';
 import { MyListItem } from '../types';
 
-export function useMyList() {
-  const [myList, setMyList] = useState<MyListItem[]>([]);
+// Shared module-level store so 100+ MediaCard instances share ONE event listener and O(1) Set lookup
+let _sharedList: MyListItem[] = [];
+let _sharedIds = new Set<string>();
+let _initialized = false;
+const _subscribers = new Set<() => void>();
 
-  const refresh = useCallback(() => {
-    setMyList(storage.getMyList());
-  }, []);
+function syncSharedList() {
+  const next = storage.getMyList();
+  _sharedList = next;
+  _sharedIds = new Set(next.map((item) => item.id));
+  _subscribers.forEach((cb) => cb());
+}
+
+function ensureGlobalListener() {
+  if (_initialized || typeof window === 'undefined') return;
+  _initialized = true;
+  _sharedList = storage.getMyList();
+  _sharedIds = new Set(_sharedList.map((item) => item.id));
+
+  const handleUpdate = () => syncSharedList();
+  window.addEventListener('storage', handleUpdate);
+  window.addEventListener('zhafx_auth_change', handleUpdate);
+  window.addEventListener('zhafx_storage_change', handleUpdate);
+}
+
+export function useMyList() {
+  const [, forceUpdate] = useState(0);
 
   useEffect(() => {
-    refresh();
-    const handleStorage = () => refresh();
-    window.addEventListener('storage', handleStorage);
-    window.addEventListener('zhafx_auth_change', handleStorage);
-    window.addEventListener('zhafx_storage_change', handleStorage);
+    ensureGlobalListener();
+    const cb = () => forceUpdate((n) => n + 1);
+    _subscribers.add(cb);
     return () => {
-      window.removeEventListener('storage', handleStorage);
-      window.removeEventListener('zhafx_auth_change', handleStorage);
-      window.removeEventListener('zhafx_storage_change', handleStorage);
+      _subscribers.delete(cb);
     };
-  }, [refresh]);
+  }, []);
 
-  const toggle = useCallback(
-    (item: Omit<MyListItem, 'addedAt'>) => {
-      const isAdded = storage.toggleMyList(item);
-      refresh();
-      return isAdded;
-    },
-    [refresh]
-  );
+  const refresh = useCallback(() => {
+    syncSharedList();
+  }, []);
 
-  const remove = useCallback(
-    (id: string) => {
-      storage.removeMyListItem(id);
-      refresh();
-    },
-    [refresh]
-  );
+  const toggle = useCallback((item: Omit<MyListItem, 'addedAt'>) => {
+    const isAdded = storage.toggleMyList(item);
+    syncSharedList();
+    return isAdded;
+  }, []);
 
-  const isSaved = useCallback(
-    (id: string) => {
-      return myList.some(item => item.id === id);
-    },
-    [myList]
-  );
+  const remove = useCallback((id: string) => {
+    storage.removeMyListItem(id);
+    syncSharedList();
+  }, []);
+
+  const isSaved = useCallback((id: string) => _sharedIds.has(id), []);
 
   const clear = useCallback(() => {
     storage.clearMyList();
-    refresh();
-  }, [refresh]);
+    syncSharedList();
+  }, []);
 
   return {
-    myList,
+    myList: _sharedList,
     toggle,
     remove,
     isSaved,

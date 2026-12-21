@@ -61,6 +61,7 @@ export const MediaRow: React.FC<MediaRowProps> = React.memo(({
       style={{
         contentVisibility: 'auto',
         containIntrinsicSize: '300px',
+        contain: 'layout style',
       }}
     >
       {/* Row Header - Apple SF Pro Typography */}
@@ -115,7 +116,7 @@ export const MediaRow: React.FC<MediaRowProps> = React.memo(({
           {displayedItems.map((item) => (
             <div
               key={`${item.type}-${item.id}`}
-              className="w-[128px] xs:w-[140px] sm:w-[170px] md:w-[190px] shrink-0 snap-start will-change-transform"
+              className="w-[128px] xs:w-[140px] sm:w-[170px] md:w-[190px] shrink-0 snap-start"
             >
               <MediaCard item={item} />
             </div>

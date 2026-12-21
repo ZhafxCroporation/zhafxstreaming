@@ -12,12 +12,37 @@ const KEYS = {
   FOLLOWS: `zhafx_follows_${SCHEMA_VERSION}`,
 };
 
+// In-memory cache to eliminate hundreds of redundant synchronous JSON.parse calls per render
+const _memCache = new Map<string, any>();
+const _historyMapCache = { key: '', map: new Map<string, HistoryItem>() };
+const _progressMapCache = { key: '', map: new Map<string, WatchProgress>() };
+
+function clearMemCache() {
+  _memCache.clear();
+  _historyMapCache.key = '';
+  _historyMapCache.map.clear();
+  _progressMapCache.key = '';
+  _progressMapCache.map.clear();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', clearMemCache);
+}
+
 // Helper: resolves user-isolated storage key strictly per account
 function getScopedKey(baseKey: string): string {
   try {
-    const rawUser = localStorage.getItem(KEYS.USER);
+    let rawUser = _memCache.get('__raw_user__');
+    if (rawUser === undefined) {
+      rawUser = localStorage.getItem(KEYS.USER) || '';
+      _memCache.set('__raw_user__', rawUser);
+    }
     if (rawUser) {
-      const user = JSON.parse(rawUser);
+      let user = _memCache.get('__parsed_user__');
+      if (user === undefined) {
+        user = JSON.parse(rawUser);
+        _memCache.set('__parsed_user__', user);
+      }
       if (user && user.id) {
         return `${baseKey}_usr_${user.id}`;
       }
@@ -34,32 +59,48 @@ export const storage = {
   getHistory(): HistoryItem[] {
     try {
       const scopedKey = getScopedKey(KEYS.HISTORY);
+      if (_memCache.has(scopedKey)) return _memCache.get(scopedKey);
       const data = localStorage.getItem(scopedKey);
-      if (!data) return [];
-      const parsed = JSON.parse(data);
-      return Array.isArray(parsed) ? parsed : [];
+      const parsed = data ? JSON.parse(data) : [];
+      const result = Array.isArray(parsed) ? parsed : [];
+      _memCache.set(scopedKey, result);
+      return result;
     } catch (e) {
       console.warn('[Storage] Failed to read history:', e);
       return [];
     }
   },
 
+  // O(1) cached lookup for MediaCard rendering
+  getLatestHistoryById(id: string): HistoryItem | undefined {
+    const scopedKey = getScopedKey(KEYS.HISTORY);
+    if (_historyMapCache.key !== scopedKey) {
+      _historyMapCache.key = scopedKey;
+      _historyMapCache.map.clear();
+      const list = storage.getHistory();
+      for (const h of list) {
+        if (!_historyMapCache.map.has(h.id)) {
+          _historyMapCache.map.set(h.id, h);
+        }
+      }
+    }
+    return _historyMapCache.map.get(id);
+  },
+
   saveHistory(item: Omit<HistoryItem, 'updatedAt'>): void {
     try {
       const scopedKey = getScopedKey(KEYS.HISTORY);
-      const data = localStorage.getItem(scopedKey);
-      const current: HistoryItem[] = data ? JSON.parse(data) : [];
-      const filtered = Array.isArray(current)
-        ? current.filter(
-            (h) => !(h.id === item.id && (item.season === undefined || h.season === item.season) && (item.episode === undefined || h.episode === item.episode))
-          )
-        : [];
+      const current = storage.getHistory();
+      const filtered = current.filter(
+        (h) => !(h.id === item.id && (item.season === undefined || h.season === item.season) && (item.episode === undefined || h.episode === item.episode))
+      );
       const updated: HistoryItem = {
         ...item,
         updatedAt: Date.now(),
       };
       const next = [updated, ...filtered].slice(0, 60);
       localStorage.setItem(scopedKey, JSON.stringify(next));
+      clearMemCache();
       window.dispatchEvent(new Event('zhafx_storage_change'));
       window.dispatchEvent(new Event('storage'));
     } catch (e) {
@@ -70,15 +111,12 @@ export const storage = {
   removeHistoryItem(id: string, season?: number, episode?: number): void {
     try {
       const scopedKey = getScopedKey(KEYS.HISTORY);
-      const data = localStorage.getItem(scopedKey);
-      if (!data) return;
-      const current: HistoryItem[] = JSON.parse(data);
-      const filtered = Array.isArray(current)
-        ? current.filter(
-            (h) => !(h.id === id && (season === undefined || h.season === season) && (episode === undefined || h.episode === episode))
-          )
-        : [];
+      const current = storage.getHistory();
+      const filtered = current.filter(
+        (h) => !(h.id === id && (season === undefined || h.season === season) && (episode === undefined || h.episode === episode))
+      );
       localStorage.setItem(scopedKey, JSON.stringify(filtered));
+      clearMemCache();
       window.dispatchEvent(new Event('zhafx_storage_change'));
       window.dispatchEvent(new Event('storage'));
     } catch (e) {
@@ -90,6 +128,7 @@ export const storage = {
     try {
       const scopedKey = getScopedKey(KEYS.HISTORY);
       localStorage.removeItem(scopedKey);
+      clearMemCache();
       window.dispatchEvent(new Event('zhafx_storage_change'));
       window.dispatchEvent(new Event('storage'));
     } catch (e) {
@@ -101,10 +140,12 @@ export const storage = {
   getMyList(): MyListItem[] {
     try {
       const scopedKey = getScopedKey(KEYS.MY_LIST);
+      if (_memCache.has(scopedKey)) return _memCache.get(scopedKey);
       const data = localStorage.getItem(scopedKey);
-      if (!data) return [];
-      const parsed = JSON.parse(data);
-      return Array.isArray(parsed) ? parsed : [];
+      const parsed = data ? JSON.parse(data) : [];
+      const result = Array.isArray(parsed) ? parsed : [];
+      _memCache.set(scopedKey, result);
+      return result;
     } catch (e) {
       console.warn('[Storage] Failed to read my list:', e);
       return [];
@@ -138,6 +179,7 @@ export const storage = {
         isAdded = true;
       }
       localStorage.setItem(scopedKey, JSON.stringify(next));
+      clearMemCache();
       window.dispatchEvent(new Event('zhafx_storage_change'));
       window.dispatchEvent(new Event('storage'));
       return isAdded;
@@ -150,11 +192,10 @@ export const storage = {
   removeMyListItem(id: string): void {
     try {
       const scopedKey = getScopedKey(KEYS.MY_LIST);
-      const data = localStorage.getItem(scopedKey);
-      if (!data) return;
-      const current: MyListItem[] = JSON.parse(data);
-      const filtered = Array.isArray(current) ? current.filter((i) => i.id !== id) : [];
+      const current = storage.getMyList();
+      const filtered = current.filter((i) => i.id !== id);
       localStorage.setItem(scopedKey, JSON.stringify(filtered));
+      clearMemCache();
       window.dispatchEvent(new Event('zhafx_storage_change'));
       window.dispatchEvent(new Event('storage'));
     } catch (e) {
@@ -166,6 +207,7 @@ export const storage = {
     try {
       const scopedKey = getScopedKey(KEYS.MY_LIST);
       localStorage.removeItem(scopedKey);
+      clearMemCache();
       window.dispatchEvent(new Event('zhafx_storage_change'));
       window.dispatchEvent(new Event('storage'));
     } catch (e) {
@@ -244,9 +286,14 @@ export const storage = {
   // --- Active User Session ---
   getUser(): User | null {
     try {
+      if (_memCache.has('__parsed_user__')) {
+        return _memCache.get('__parsed_user__') as User | null;
+      }
       const data = localStorage.getItem(KEYS.USER);
-      if (!data) return null;
-      return JSON.parse(data) as User;
+      _memCache.set('__raw_user__', data || '');
+      const parsed = data ? (JSON.parse(data) as User) : null;
+      _memCache.set('__parsed_user__', parsed);
+      return parsed;
     } catch {
       return null;
     }
@@ -260,6 +307,7 @@ export const storage = {
       localStorage.removeItem(`${KEYS.PROGRESS}_guest`);
 
       localStorage.setItem(KEYS.USER, JSON.stringify(user));
+      clearMemCache();
 
       window.dispatchEvent(new Event('zhafx_auth_change'));
       window.dispatchEvent(new Event('zhafx_storage_change'));
@@ -278,6 +326,7 @@ export const storage = {
           .then((data) => {
             if (data && data.success && Array.isArray(data.progress)) {
               localStorage.setItem(`${KEYS.PROGRESS}_usr_${user.id}`, JSON.stringify(data.progress));
+              clearMemCache();
               window.dispatchEvent(new Event('zhafx_storage_change'));
               window.dispatchEvent(new Event('storage'));
             }
@@ -310,6 +359,7 @@ export const storage = {
           });
         } catch {}
       }
+      clearMemCache();
       window.dispatchEvent(new Event('zhafx_auth_change'));
       window.dispatchEvent(new Event('zhafx_storage_change'));
       window.dispatchEvent(new Event('storage'));
@@ -347,10 +397,18 @@ export const storage = {
   getProgress(contentId: string, season?: number, episode?: number): WatchProgress | null {
     try {
       const scopedKey = getScopedKey(KEYS.PROGRESS);
-      const data = localStorage.getItem(scopedKey);
-      if (!data) return null;
-      const parsed = JSON.parse(data);
-      if (!Array.isArray(parsed)) return null;
+      if (season !== undefined && episode !== undefined) {
+        if (_progressMapCache.key !== scopedKey) {
+          _progressMapCache.key = scopedKey;
+          _progressMapCache.map.clear();
+          const all = storage.getAllProgress();
+          for (const p of all) {
+            _progressMapCache.map.set(`${p.contentId}_${p.season ?? ''}_${p.episode ?? ''}`, p);
+          }
+        }
+        return _progressMapCache.map.get(`${contentId}_${season}_${episode}`) || null;
+      }
+      const parsed = storage.getAllProgress();
       return (
         parsed.find(
           (p: WatchProgress) =>
@@ -367,11 +425,14 @@ export const storage = {
   getAllProgress(): WatchProgress[] {
     try {
       const scopedKey = getScopedKey(KEYS.PROGRESS);
+      if (_memCache.has(scopedKey)) return _memCache.get(scopedKey);
       const data = localStorage.getItem(scopedKey);
-      if (!data) return [];
-      const parsed = JSON.parse(data);
-      if (!Array.isArray(parsed)) return [];
-      return parsed.sort((a: WatchProgress, b: WatchProgress) => (b.lastWatchedAt || 0) - (a.lastWatchedAt || 0));
+      const parsed = data ? JSON.parse(data) : [];
+      const result = Array.isArray(parsed)
+        ? parsed.sort((a: WatchProgress, b: WatchProgress) => (b.lastWatchedAt || 0) - (a.lastWatchedAt || 0))
+        : [];
+      _memCache.set(scopedKey, result);
+      return result;
     } catch {
       return [];
     }
@@ -441,6 +502,7 @@ export const storage = {
 
       const next = [updatedProgress, ...filtered].slice(0, 100);
       localStorage.setItem(scopedKey, JSON.stringify(next));
+      clearMemCache();
 
       // Synchronize with user's own watch history
       try {
@@ -485,11 +547,7 @@ export const storage = {
   removeProgress(contentId: string, season?: number, episode?: number): void {
     try {
       const scopedKey = getScopedKey(KEYS.PROGRESS);
-      const data = localStorage.getItem(scopedKey);
-      if (!data) return;
-      const current: WatchProgress[] = JSON.parse(data);
-      if (!Array.isArray(current)) return;
-
+      const current = storage.getAllProgress();
       const filtered = current.filter(
         (p) =>
           !(
@@ -499,6 +557,7 @@ export const storage = {
           )
       );
       localStorage.setItem(scopedKey, JSON.stringify(filtered));
+      clearMemCache();
       window.dispatchEvent(new Event('zhafx_storage_change'));
       window.dispatchEvent(new Event('storage'));
     } catch (e) {
@@ -510,6 +569,7 @@ export const storage = {
     try {
       const scopedKey = getScopedKey(KEYS.PROGRESS);
       localStorage.removeItem(scopedKey);
+      clearMemCache();
       window.dispatchEvent(new Event('zhafx_storage_change'));
       window.dispatchEvent(new Event('storage'));
     } catch (e) {

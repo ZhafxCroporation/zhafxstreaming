@@ -138,7 +138,7 @@ export function CoverflowCarousel({
       card.style.transform =
         `translateX(calc(-50% + ${offset * pitch}px)) ` +
         `translateZ(${-depth * width * ramp}px) rotateY(${-tilt}deg)`;
-      card.style.willChange = 'transform, opacity';
+      card.style.willChange = distance <= 2.5 ? 'transform, opacity' : 'auto';
 
       // A card is teleported across the ring at exactly half a turn out, so it
       // has to be gone by then or the jump is visible.

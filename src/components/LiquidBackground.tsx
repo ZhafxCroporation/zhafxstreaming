@@ -67,15 +67,15 @@ export const LiquidBackground: React.FC = () => {
     WebkitBackfaceVisibility: 'hidden',
   } as React.CSSProperties;
 
-  // Use ultra-lightweight w300 thumbnail for blurred background to save 95% bandwidth and decode time
-  const optimizedPrev = prevPoster ? optimizeTmdbImage(prevPoster, 'w300') : null;
-  const optimizedCurrent = currentPoster ? optimizeTmdbImage(currentPoster, 'w300') : '';
+  // Use ultra-lightweight w185 thumbnail for blurred background (3x fewer pixels to blur, identical dreamy look)
+  const optimizedPrev = prevPoster ? optimizeTmdbImage(prevPoster, 'w185') : null;
+  const optimizedCurrent = currentPoster ? optimizeTmdbImage(currentPoster, 'w185') : '';
 
   return (
     <div
       aria-hidden="true"
       style={{ contain: 'strict', willChange: 'auto' }}
-      className="fixed inset-0 pointer-events-none z-0 overflow-hidden bg-[#06070B]"
+      className="liquid-bg fixed inset-0 pointer-events-none z-0 overflow-hidden bg-[#06070B]"
     >
       {/* Previous poster fading out during crossfade */}
       {optimizedPrev && (
@@ -88,11 +88,11 @@ export const LiquidBackground: React.FC = () => {
           <img
             src={optimizedPrev}
             alt=""
-            width={300}
-            height={169}
+            width={185}
+            height={104}
             loading="lazy"
             decoding="async"
-            className="w-full h-full object-cover scale-105 filter blur-[24px] sm:blur-[32px] opacity-75 transform-gpu"
+            className="w-full h-full object-cover scale-110 filter blur-[20px] sm:blur-[26px] opacity-75 transform-gpu"
           />
         </div>
       )}
@@ -106,26 +106,26 @@ export const LiquidBackground: React.FC = () => {
           key={currentPoster}
           src={optimizedCurrent}
           alt=""
-          width={300}
-          height={169}
+          width={185}
+          height={104}
           loading="lazy"
           decoding="async"
-          className="w-full h-full object-cover scale-105 filter blur-[24px] sm:blur-[32px] opacity-75 transform-gpu animate-in fade-in duration-700"
+          className="w-full h-full object-cover scale-110 filter blur-[20px] sm:blur-[26px] opacity-75 transform-gpu animate-in fade-in duration-700"
         />
       </div>
 
-      {/* Hardware-Accelerated Ambient Glass Blobs (hidden on small mobile to preserve battery & high FPS) */}
+      {/* Hardware-Accelerated Ambient Glass Blobs with subtle Christmas winter tint */}
       <div
         style={animationStyle}
-        className="hidden md:block absolute -top-28 -left-28 w-[380px] h-[380px] rounded-full bg-radial from-white/[0.04] via-white/[0.015] to-transparent blur-md animate-blob-1 transform-gpu"
+        className="hidden md:block absolute -top-28 -left-28 w-[380px] h-[380px] rounded-full bg-radial from-emerald-500/[0.06] via-emerald-500/[0.018] to-transparent blur-md animate-blob-1 transform-gpu"
       />
       <div
         style={animationStyle}
-        className="hidden md:block absolute top-1/3 -right-32 w-[420px] h-[420px] rounded-full bg-radial from-white/[0.035] via-white/[0.01] to-transparent blur-md animate-blob-2 transform-gpu"
+        className="hidden md:block absolute top-1/3 -right-32 w-[420px] h-[420px] rounded-full bg-radial from-red-500/[0.055] via-red-500/[0.015] to-transparent blur-md animate-blob-2 transform-gpu"
       />
       <div
         style={animationStyle}
-        className="hidden md:block absolute -bottom-28 left-1/4 w-[360px] h-[360px] rounded-full bg-radial from-white/[0.03] via-white/[0.008] to-transparent blur-md animate-blob-3 transform-gpu"
+        className="hidden md:block absolute -bottom-28 left-1/4 w-[360px] h-[360px] rounded-full bg-radial from-amber-300/[0.04] via-white/[0.01] to-transparent blur-md animate-blob-3 transform-gpu"
       />
 
       {/* Soft dark radial & vertical gradient for perfect typography legibility */}
