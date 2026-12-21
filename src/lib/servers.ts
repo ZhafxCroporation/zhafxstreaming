@@ -10,8 +10,8 @@ export interface ServerOption {
   serverParam?: string;
 }
 
-export const FRAMEX_API_ORIGIN = 'https://api.framextv.cc';
-export const FRAMEX_EMBED_ORIGIN = 'https://framextv.cc';
+export const FRAMEX_API_ORIGIN = 'https://api.framextv.app';
+export const FRAMEX_EMBED_ORIGIN = 'https://framextv.app';
 
 export const INVALID_OR_LEGACY_PROVIDERS = new Set([
   '',

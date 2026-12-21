@@ -39,14 +39,14 @@ function getManualSynopsis(text: string, title?: string): string {
 }
 
 async function fetchAnimeFallback(): Promise<{ popular: any[]; airing: any[] }> {
-  const animeBackends = ['https://api.framextv.cc'];
+  const animeBackends = ['https://api.framextv.app'];
   for (const backend of animeBackends) {
     try {
       const [res1, res2] = await Promise.all([
         fetch(`${backend}/anime/api/discover?page=1`, {
           headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            Referer: 'https://framextv.cc/',
+            Referer: 'https://framextv.app/',
             Accept: 'application/json',
           },
           signal: AbortSignal.timeout(4000),
@@ -54,7 +54,7 @@ async function fetchAnimeFallback(): Promise<{ popular: any[]; airing: any[] }> 
         fetch(`${backend}/anime/api/discover?page=2`, {
           headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            Referer: 'https://framextv.cc/',
+            Referer: 'https://framextv.app/',
             Accept: 'application/json',
           },
           signal: AbortSignal.timeout(4000),
@@ -147,7 +147,7 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json(cachedHomeData);
   }
 
-  const backends = ['https://api.framextv.cc'];
+  const backends = ['https://api.framextv.app'];
   let rawHomeData: any = null;
 
   for (const backend of backends) {
@@ -156,8 +156,8 @@ export default async function handler(req: any, res: any) {
         headers: {
           'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          Referer: 'https://framextv.cc/',
-          Origin: 'https://framextv.cc',
+          Referer: 'https://framextv.app/',
+          Origin: 'https://framextv.app',
           Accept: 'application/json',
         },
         signal: AbortSignal.timeout(5000),

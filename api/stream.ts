@@ -1,4 +1,4 @@
-const FRAMEX_ORIGIN = 'https://api.framextv.cc';
+const FRAMEX_ORIGIN = 'https://api.framextv.app';
 const ACTIVE_MOVIE_TV_PROVIDERS = ['giant', 'bowler', 'executioner', 'root_rider', 'hog_rider'];
 const LEGACY_OR_DOWN_PROVIDERS = new Set([
   '',
@@ -63,8 +63,8 @@ export default async function handler(req: any, res: any) {
   const framexHeaders = {
     'User-Agent':
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-    Referer: 'https://framextv.cc/',
-    Origin: 'https://framextv.cc',
+    Referer: 'https://framextv.app/',
+    Origin: 'https://framextv.app',
     Accept: 'application/json, text/plain, */*',
   };
 

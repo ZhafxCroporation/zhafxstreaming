@@ -40,13 +40,17 @@
     }
 
     var ALLOWED_HOSTS = [
+      'framextv.app',
       'framextv.cc',
       'framextv.xyz',
       'framextv.tech'
     ];
     var url;
     try { 
-      var cleanRaw = raw.replace(/framextv\.tech/g, 'framextv.cc').replace(/framextv\.xyz/g, 'framextv.cc');
+      var cleanRaw = raw
+        .replace(/framextv\.cc/g, 'framextv.app')
+        .replace(/framextv\.tech/g, 'framextv.app')
+        .replace(/framextv\.xyz/g, 'framextv.app');
       url = new URL(cleanRaw); 
     } catch (e) { return; }
     var hostOk = ALLOWED_HOSTS.some(function(h) {

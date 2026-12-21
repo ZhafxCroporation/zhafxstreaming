@@ -85,5 +85,5 @@ test('buildFrameXEmbedUrl omits invalid framex provider for movie/tv and resolve
 test('getSafeOrigin safely handles malformed referer strings', () => {
   assert.equal(getSafeOrigin('https://megaplay.buzz/embed'), 'https://megaplay.buzz');
   assert.equal(getSafeOrigin('not-a-valid-url', 'https://megaplay.buzz'), 'https://megaplay.buzz');
-  assert.equal(getSafeOrigin('', 'https://framextv.cc'), 'https://framextv.cc');
+  assert.equal(getSafeOrigin('', 'https://framextv.app'), 'https://framextv.app');
 });

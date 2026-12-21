@@ -16,14 +16,16 @@ export default async function handler(req: any, res: any) {
   const timeoutId = setTimeout(() => controller.abort(), 12000);
 
   let normalizedUrl = targetUrl;
-  if (normalizedUrl.includes('framextv.tech')) {
-    normalizedUrl = normalizedUrl.replace(/framextv\.tech/g, 'framextv.cc');
+  if (normalizedUrl.includes('framextv.cc')) {
+    normalizedUrl = normalizedUrl.replace(/framextv\.cc/g, 'framextv.app');
+  } else if (normalizedUrl.includes('framextv.tech')) {
+    normalizedUrl = normalizedUrl.replace(/framextv\.tech/g, 'framextv.app');
   } else if (normalizedUrl.includes('framextv.xyz')) {
-    normalizedUrl = normalizedUrl.replace(/framextv\.xyz/g, 'framextv.cc');
+    normalizedUrl = normalizedUrl.replace(/framextv\.xyz/g, 'framextv.app');
   }
 
   const isPost = req.method === 'POST';
-  const isFrameX = normalizedUrl.includes('framextv.cc');
+  const isFrameX = normalizedUrl.includes('framextv.app');
 
   try {
     const headers: Record<string, string> = {
@@ -32,8 +34,8 @@ export default async function handler(req: any, res: any) {
       Accept: 'application/json, text/plain, */*',
       ...(isFrameX
         ? {
-            Referer: 'https://framextv.cc/',
-            Origin: 'https://framextv.cc',
+            Referer: 'https://framextv.app/',
+            Origin: 'https://framextv.app',
           }
         : {}),
       ...(isPost ? { 'Content-Type': 'application/json' } : {}),

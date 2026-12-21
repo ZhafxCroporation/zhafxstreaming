@@ -46,13 +46,13 @@ export default async function handler(req: any, res: any) {
         if (k === 'action' || v === undefined || v === null) continue;
         qs.set(k, Array.isArray(v) ? String(v[0]) : String(v));
       }
-      const upstreamRes = await fetch(`https://api.framextv.cc/anime/api/discover?${qs.toString()}`, {
+      const upstreamRes = await fetch(`https://api.framextv.app/anime/api/discover?${qs.toString()}`, {
         signal: AbortSignal.timeout(7000),
         headers: {
           'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          Referer: 'https://framextv.cc/',
-          Origin: 'https://framextv.cc',
+          Referer: 'https://framextv.app/',
+          Origin: 'https://framextv.app',
           Accept: 'application/json',
         },
       });
@@ -74,14 +74,14 @@ export default async function handler(req: any, res: any) {
     }
     try {
       const upstreamRes = await fetch(
-        `https://api.framextv.cc/anime/api/meta?id=${encodeURIComponent(id)}`,
+        `https://api.framextv.app/anime/api/meta?id=${encodeURIComponent(id)}`,
         {
           signal: AbortSignal.timeout(6000),
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            Referer: 'https://framextv.cc/',
-            Origin: 'https://framextv.cc',
+            Referer: 'https://framextv.app/',
+            Origin: 'https://framextv.app',
             Accept: 'application/json',
           },
         }
@@ -96,19 +96,19 @@ export default async function handler(req: any, res: any) {
     }
   }
 
-  // Helper: Query FrameX API directly to resolve anime title or ID (Strictly https://framextv.cc, no AniList)
+  // Helper: Query FrameX API directly to resolve anime title or ID (Strictly https://framextv.app, no AniList)
   const resolveAnimeId = async (targetId: string, searchTitle?: string): Promise<string | null> => {
     const searchKey = searchTitle || (isNaN(Number(targetId)) ? targetId : null);
     if (!searchKey) return targetId ? String(targetId) : null;
-    const backends = ['https://api.framextv.cc'];
+    const backends = ['https://api.framextv.app'];
     for (const backend of backends) {
       try {
         const r = await fetch(`${backend}/api/search?q=${encodeURIComponent(searchKey)}&type=anime`, {
           signal: AbortSignal.timeout(3000),
           headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            'Referer': 'https://framextv.cc/',
-            'Origin': 'https://framextv.cc',
+            'Referer': 'https://framextv.app/',
+            'Origin': 'https://framextv.app',
           },
         });
         if (r.ok) {
@@ -143,8 +143,8 @@ export default async function handler(req: any, res: any) {
       signal: AbortSignal.timeout(timeoutMs),
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Referer': 'https://framextv.cc/',
-        'Origin': 'https://framextv.cc',
+        'Referer': 'https://framextv.app/',
+        'Origin': 'https://framextv.app',
         'Accept': 'application/json, text/plain, */*',
       },
     });
@@ -164,7 +164,7 @@ export default async function handler(req: any, res: any) {
     audio: string,
     preferredProvider?: string
   ): Promise<any> => {
-    const primaryOrigin = 'https://api.framextv.cc';
+    const primaryOrigin = 'https://api.framextv.app';
     const priorityList =
       audio === 'dub'
         ? ['grand_warden_dub', 'wizard_dub', 'valkyrie_dub']
@@ -242,7 +242,7 @@ export default async function handler(req: any, res: any) {
 
       let directUrl = rawUrl;
       if (directUrl.startsWith('/')) {
-        directUrl = `https://api.framextv.cc${directUrl}`;
+        directUrl = `https://api.framextv.app${directUrl}`;
       }
 
       const proxiedUrl = `/api/anime/proxy?url=${encodeURIComponent(directUrl)}&ref=${encodeURIComponent(referer)}`;
@@ -265,7 +265,7 @@ export default async function handler(req: any, res: any) {
       ? finalData.subtitles.map((sub: any) => {
           let subUrl = sub.url || '';
           if (subUrl.startsWith('/')) {
-            subUrl = `https://api.framextv.cc${subUrl}`;
+            subUrl = `https://api.framextv.app${subUrl}`;
           }
 
           const proxiedSubUrl = `/api/anime/subtitles?url=${encodeURIComponent(subUrl)}&lang=${encodeURIComponent(sub.lang || '')}&label=${encodeURIComponent(sub.label || '')}`;
@@ -324,11 +324,11 @@ export default async function handler(req: any, res: any) {
     const candidates: Array<{ url: string; headers: Record<string, string> }> = [
       { url: targetUrl, headers: reqHeaders },
       {
-        url: `https://api.framextv.cc/anime/api/proxy?url=${encodeURIComponent(targetUrl)}&ref=${encodeURIComponent(referer)}`,
+        url: `https://api.framextv.app/anime/api/proxy?url=${encodeURIComponent(targetUrl)}&ref=${encodeURIComponent(referer)}`,
         headers: {
           'User-Agent': reqHeaders['User-Agent'],
-          'Referer': 'https://framextv.cc/',
-          'Origin': 'https://framextv.cc',
+          'Referer': 'https://framextv.app/',
+          'Origin': 'https://framextv.app',
           'Accept': '*/*',
           ...(req.headers?.range ? { 'Range': req.headers.range } : {}),
         },
@@ -440,7 +440,7 @@ export default async function handler(req: any, res: any) {
       const upstreamRes = await fetch(targetUrl, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          'Referer': 'https://framextv.cc/',
+          'Referer': 'https://framextv.app/',
         },
       });
 

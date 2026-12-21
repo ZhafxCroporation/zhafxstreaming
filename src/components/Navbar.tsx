@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   IoSearchOutline,
   IoPersonOutline,
@@ -12,24 +12,25 @@ import {
   IoShieldCheckmarkOutline,
 } from 'react-icons/io5';
 import { Logo } from './Logo';
-import { PillBase, NavItem } from '@/components/ui/3d-adaptive-navigation-bar';
-
-const ProfileModal = React.lazy(() => import('./ProfileModal').then(m => ({ default: m.ProfileModal })));
 import { storage } from '../lib/storage';
 import { User } from '../types';
 import { checkIsAdminEmail } from '../config';
+
+const ProfileModal = React.lazy(() =>
+  import('./ProfileModal').then((m) => ({ default: m.ProfileModal }))
+);
 
 interface NavbarProps {
   onOpenFeatures: () => void;
   onOpenAuth: () => void;
 }
 
-const NAV_ITEMS: NavItem[] = [
+const NAV_ITEMS = [
   { label: 'Beranda', id: '/' },
   { label: 'Film', id: '/explore/movie' },
   { label: 'Serial TV', id: '/explore/tv' },
   { label: 'Anime', id: '/explore/anime' },
-  { label: 'Ranking & Teman', id: '/ranking' },
+  { label: 'Ranking', id: '/ranking' },
   { label: 'Daftar Saya', id: '/my-list' },
   { label: 'Riwayat', id: '/history' },
 ];
@@ -38,25 +39,25 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenFeatures, onOpenAuth }) =>
   const navigate = useNavigate();
   const location = useLocation();
   const currentPath = location.pathname;
-  const [hasScrolled, setHasScrolled] = useState(() => (typeof window !== 'undefined' ? window.scrollY > 25 : false));
+  const [hasScrolled, setHasScrolled] = useState(() =>
+    typeof window !== 'undefined' ? window.scrollY > 24 : false
+  );
   const [user, setUser] = useState<User | null>(() => storage.getUser());
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Global event listener to open Profile Modal from any component
   useEffect(() => {
-    const handleOpenProfile = () => {
-      setIsProfileModalOpen(true);
-    };
+    const handleOpenProfile = () => setIsProfileModalOpen(true);
     window.addEventListener('open-zhafx-profile', handleOpenProfile);
     return () => window.removeEventListener('open-zhafx-profile', handleOpenProfile);
   }, []);
 
-  // Active item resolution for the 3D Adaptive Pill
   const currentActiveId =
     NAV_ITEMS.find((item) => item.id === currentPath)?.id ||
-    (currentPath.startsWith('/ranking') || currentPath.startsWith('/community') || currentPath.startsWith('/leaderboard')
+    (currentPath.startsWith('/ranking') ||
+    currentPath.startsWith('/community') ||
+    currentPath.startsWith('/leaderboard')
       ? '/ranking'
       : currentPath.startsWith('/explore/movie')
       ? '/explore/movie'
@@ -70,18 +71,16 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenFeatures, onOpenAuth }) =>
         : currentPath.includes('/anime/')
         ? '/explore/anime'
         : '/explore/movie'
+      : currentPath === '/search'
+      ? ''
       : '/');
 
-  // Sync auth state
   useEffect(() => {
-    const handleAuthChange = () => {
-      setUser(storage.getUser());
-    };
+    const handleAuthChange = () => setUser(storage.getUser());
     window.addEventListener('zhafx_auth_change', handleAuthChange);
     return () => window.removeEventListener('zhafx_auth_change', handleAuthChange);
   }, []);
 
-  // Close profile dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
@@ -92,17 +91,16 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenFeatures, onOpenAuth }) =>
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Track scroll position: transparent when at the top ("mentok atas"), frosted glass when scrolled down
   useEffect(() => {
     const handleScroll = () => {
-      setHasScrolled(window.scrollY > 25);
+      const next = window.scrollY > 24;
+      setHasScrolled((prev) => (prev === next ? prev : next));
     };
     handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Global "/" hotkey for search
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
@@ -141,152 +139,133 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenFeatures, onOpenAuth }) =>
   };
 
   return (
-    <header className="fixed top-2.5 sm:top-4 left-2.5 right-2.5 sm:left-6 sm:right-6 max-w-7xl mx-auto z-40 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] pointer-events-auto">
-      <div className={`w-full px-3 sm:px-6 h-14 sm:h-16 rounded-[24px] sm:rounded-full flex items-center justify-between gap-2 sm:gap-4 relative !overflow-visible transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-        hasScrolled ? 'shadow-[0_16px_36px_rgba(0,0,0,0.55)]' : ''
-      }`}>
-        {/* Smooth Glass & Backdrop Filter Layer - Hardware accelerated opacity crossfade with deep blur */}
-        <div
-          className="absolute inset-0 rounded-[24px] sm:rounded-full pointer-events-none transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] liquid-glass-dense border border-white/20 will-change-[opacity,backdrop-filter]"
-          style={{
-            opacity: hasScrolled ? 1 : 0,
-            backdropFilter: hasScrolled ? 'blur(36px) saturate(200%)' : 'none',
-            WebkitBackdropFilter: hasScrolled ? 'blur(36px) saturate(200%)' : 'none',
-          }}
-        />
-
-        {/* Specular Diagonal Sheen Layer with Opacity Transition */}
-        <div
-          className="absolute inset-0 rounded-[24px] sm:rounded-full pointer-events-none transition-opacity duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-          style={{
-            opacity: hasScrolled ? 1 : 0,
-            background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 35%, transparent 65%)',
-          }}
-        />
-
-        {/* Left: Official ZHAFX Logo & Desktop 3D Adaptive Navigation Bar - Anchored Left */}
-        <div className="relative z-10 flex items-center justify-start gap-2.5 sm:gap-3.5 shrink-0 origin-left">
-          <div className={`transition-opacity duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${hasScrolled ? 'opacity-100' : 'opacity-85 hover:opacity-100'}`}>
-            <Logo size="md" />
-          </div>
-
-          {/* 3D Adaptive Navigation Pill - Beranda anchored on left, opens towards right */}
-          <div className="hidden md:flex items-center origin-left">
-            <PillBase
-              items={NAV_ITEMS}
-              activeId={currentActiveId}
-              onChange={(id) => navigate(id)}
-              theme={hasScrolled ? 'glass' : 'transparent'}
-              height={42}
-              collapsedWidth={122}
-              expandedWidth={550}
-            />
-          </div>
+    <header className="fixed top-3 sm:top-4 left-3 right-3 sm:left-6 sm:right-6 max-w-6xl mx-auto z-40 pointer-events-none">
+      <div
+        className={`pointer-events-auto w-full h-13 sm:h-14 px-3 sm:px-4 rounded-full flex items-center justify-between gap-2 sm:gap-3 border transition-colors duration-200 ${
+          hasScrolled
+            ? 'bg-[#0B0D14]/82 border-white/15 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.45)]'
+            : 'bg-[#0B0D14]/35 border-white/10 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.2)]'
+        }`}
+      >
+        {/* Left: Official Logo */}
+        <div className="flex items-center shrink-0">
+          <Logo size="md" />
         </div>
 
-        {/* Right Action Buttons with Transparent Top Bar State */}
-        <div className="relative z-10 flex items-center gap-2 sm:gap-2.5 shrink-0">
-          {/* Glass Search Button */}
+        {/* Center: Lightweight Pill Navigation Bar */}
+        <nav
+          aria-label="Navigasi Utama"
+          className="hidden md:flex items-center gap-0.5 p-1 rounded-full bg-white/[0.04] border border-white/[0.06] overflow-x-auto no-scrollbar min-w-0"
+        >
+          {NAV_ITEMS.map((item) => {
+            const isActive = currentActiveId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`px-2.5 lg:px-3.5 py-1.5 rounded-full text-[12px] lg:text-[13px] whitespace-nowrap transition-colors duration-150 cursor-pointer shrink-0 ${
+                  isActive
+                    ? 'bg-white/[0.16] text-white font-semibold shadow-sm'
+                    : 'text-white/70 hover:text-white hover:bg-white/[0.08] font-medium'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Right: Actions */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
+            type="button"
             onClick={() => navigate('/search')}
             aria-label="Pencarian tayangan"
-            className={`group flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-xs transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer min-h-[44px] min-w-[44px] ios-spring ${
-              hasScrolled
-                ? 'bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 hover:border-white/25 text-white/80 hover:text-white shadow-sm nav-shimmer'
-                : 'bg-transparent hover:bg-white/10 border border-transparent hover:border-white/20 text-white/80 hover:text-white shadow-none'
-            }`}
+            className="flex items-center justify-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-white/85 hover:text-white text-xs transition-colors duration-150 cursor-pointer shrink-0"
           >
-            <IoSearchOutline className="w-4 h-4 text-white transition-transform duration-200 group-hover:scale-115 group-hover:-translate-y-0.5" />
-            <span className="hidden sm:inline text-[12px] group-hover:text-white transition-colors">Cari</span>
-            <kbd className="hidden lg:inline-block px-1.5 py-0.2 rounded-full bg-white/10 text-[9px] text-white/70 group-hover:bg-white/20 transition-colors">
+            <IoSearchOutline className="w-4 h-4 shrink-0" />
+            <span className="hidden lg:inline">Cari</span>
+            <kbd className="hidden xl:inline-block px-1.5 py-0.5 rounded-full bg-white/10 text-[9px] leading-none text-white/70">
               /
             </kbd>
           </button>
 
-          {/* Logo X (Features Modal - desktop only, mobile has it in BottomNav) */}
           <button
             type="button"
             onClick={onOpenFeatures}
             aria-label="Fitur Utama X"
             title="Menu Fitur Zhafx X"
-            className={`group btn-features-x hidden md:flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full font-black text-sm cursor-pointer min-h-[36px] min-w-[36px] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-              hasScrolled
-                ? 'bg-white/[0.08] hover:bg-white/[0.18] border border-white/20 text-white shadow-md nav-shimmer'
-                : 'bg-transparent hover:bg-white/10 border border-transparent hover:border-white/20 text-white/85 hover:text-white shadow-none'
-            }`}
+            className="hidden md:flex items-center justify-center w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.16] border border-white/12 text-white font-black text-xs transition-colors duration-150 cursor-pointer shrink-0"
           >
-            <span className="leading-none transition-transform duration-300 group-hover:rotate-90 group-hover:scale-110 block">
-              X
-            </span>
+            X
           </button>
 
-          {/* Login Button or User Profile Dropdown */}
           {user ? (
             <div className="relative" ref={profileMenuRef}>
               <button
+                type="button"
                 onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-                className={`flex items-center justify-center gap-1.5 pl-2.5 pr-3 py-1.5 rounded-full text-white text-xs transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer min-h-[44px] min-w-[44px] ios-spring ${
-                  hasScrolled
-                    ? 'liquid-glass hover:bg-white/[0.18] border border-white/20 hover:border-white/35 text-white shadow-sm nav-shimmer'
-                    : 'bg-transparent hover:bg-white/10 border border-transparent hover:border-white/20 text-white/85 hover:text-white shadow-none backdrop-blur-none'
-                }`}
+                className="flex items-center justify-center gap-1.5 h-9 pl-1.5 pr-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-white text-xs transition-colors duration-150 cursor-pointer shrink-0"
               >
                 {user.avatar ? (
                   <img
                     src={user.avatar}
                     alt={user.name || 'User'}
-                    className="w-6 h-6 rounded-full object-cover border border-white/30"
+                    className="w-6 h-6 rounded-full object-cover border border-white/25"
                     onError={(e) => {
                       (e.currentTarget as HTMLElement).style.display = 'none';
                     }}
                   />
                 ) : (
-                  <div className="w-6 h-6 rounded-full bg-white text-black font-bold text-[11px] flex items-center justify-center uppercase shadow-sm">
+                  <div className="w-6 h-6 rounded-full bg-white text-black font-bold text-[11px] flex items-center justify-center uppercase">
                     {user.name?.charAt(0) || user.email?.charAt(0) || 'U'}
                   </div>
                 )}
-                <span className="hidden md:inline font-semibold text-[12px] max-w-[90px] truncate">
+                <span className="hidden lg:inline font-semibold text-[12px] max-w-[84px] truncate">
                   {user.name?.split(' ')[0] || 'Akun'}
                 </span>
-                <IoChevronDownOutline className="w-3.5 h-3.5 text-white/60" />
+                <IoChevronDownOutline className="w-3.5 h-3.5 text-white/65" />
               </button>
 
-              {/* Profile Dropdown */}
               {isProfileMenuOpen && (
-                <div className="absolute right-0 top-full mt-5 sm:mt-6 w-64 rounded-[26px] bg-[#0E1017]/95 backdrop-blur-2xl border border-white/25 shadow-[0_20px_50px_rgba(0,0,0,0.85)] p-2.5 z-50 text-white animate-modal-card origin-top-right transform-gpu">
-                  <div className="px-3.5 py-2.5 border-b border-white/15 mb-1.5 flex items-center gap-3">
+                <div className="absolute right-0 top-full mt-3 w-64 rounded-3xl bg-[#0E1017]/95 backdrop-blur-xl border border-white/20 shadow-[0_18px_40px_rgba(0,0,0,0.8)] p-2 z-50 text-white">
+                  <div className="px-3 py-2.5 border-b border-white/12 mb-1.5 flex items-center gap-2.5">
                     {user.avatar ? (
                       <img
                         src={user.avatar}
                         alt={user.name || 'User'}
-                        className="w-9 h-9 rounded-full object-cover border border-white/30 shrink-0"
+                        className="w-9 h-9 rounded-full object-cover border border-white/25 shrink-0"
                       />
                     ) : (
-                      <div className="w-9 h-9 rounded-full bg-white text-black font-bold text-sm flex items-center justify-center uppercase shadow-sm shrink-0">
+                      <div className="w-9 h-9 rounded-full bg-white text-black font-bold text-sm flex items-center justify-center uppercase shrink-0">
                         {user.name?.charAt(0) || user.email?.charAt(0) || 'U'}
                       </div>
                     )}
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-white truncate">{user.name}</p>
-                      <p className="text-[11px] text-white/90 truncate">{user.email}</p>
+                      <p className="text-[11px] text-white/75 truncate">{user.email}</p>
                     </div>
                   </div>
 
-                  {/* 0. Dashboard & Panel Admin */}
                   <button
+                    type="button"
                     onClick={() => {
                       setIsProfileMenuOpen(false);
                       navigate('/dashboard');
                     }}
-                    className={`w-full px-3 py-2.5 rounded-xl text-left text-xs flex items-center gap-2.5 cursor-pointer transition-colors font-semibold ${
+                    className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center gap-2.5 cursor-pointer transition-colors font-semibold ${
                       checkIsAdminEmail(user.email)
                         ? 'bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border border-amber-500/30'
-                        : 'text-white hover:bg-white/15'
+                        : 'text-white hover:bg-white/12'
                     }`}
                   >
-                    <IoShieldCheckmarkOutline className={`w-4 h-4 shrink-0 ${
-                      checkIsAdminEmail(user.email) ? 'text-amber-300' : 'text-white'
-                    }`} />
+                    <IoShieldCheckmarkOutline
+                      className={`w-4 h-4 shrink-0 ${
+                        checkIsAdminEmail(user.email) ? 'text-amber-300' : 'text-white'
+                      }`}
+                    />
                     <span>
                       {checkIsAdminEmail(user.email)
                         ? 'Dashboard & Panel Admin'
@@ -294,62 +273,62 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenFeatures, onOpenAuth }) =>
                     </span>
                   </button>
 
-                  {/* 1. Atur Profil Button */}
                   <button
+                    type="button"
                     onClick={() => {
                       setIsProfileMenuOpen(false);
                       setIsProfileModalOpen(true);
                     }}
-                    className="w-full px-3 py-2.5 rounded-xl text-left text-xs text-white hover:bg-white/15 flex items-center gap-2.5 cursor-pointer transition-colors font-medium"
+                    className="w-full px-3 py-2 rounded-xl text-left text-xs text-white hover:bg-white/12 flex items-center gap-2.5 cursor-pointer transition-colors font-medium"
                   >
                     <IoPersonOutline className="w-4 h-4 text-white shrink-0" />
-                    <span className="text-white">Atur Profil</span>
+                    <span>Atur Profil</span>
                   </button>
 
-                  {/* 2. Daftar Saya Button */}
                   <button
+                    type="button"
                     onClick={() => {
                       setIsProfileMenuOpen(false);
                       navigate('/my-list');
                     }}
-                    className="w-full px-3 py-2.5 rounded-xl text-left text-xs text-white hover:bg-white/15 flex items-center gap-2.5 cursor-pointer transition-colors font-medium"
+                    className="w-full px-3 py-2 rounded-xl text-left text-xs text-white hover:bg-white/12 flex items-center gap-2.5 cursor-pointer transition-colors font-medium"
                   >
                     <IoBookmarkOutline className="w-4 h-4 text-white shrink-0" />
-                    <span className="text-white">Daftar Saya</span>
+                    <span>Daftar Saya</span>
                   </button>
 
-                  {/* 3. Riwayat Nonton Button */}
                   <button
+                    type="button"
                     onClick={() => {
                       setIsProfileMenuOpen(false);
                       navigate('/history');
                     }}
-                    className="w-full px-3 py-2.5 rounded-xl text-left text-xs text-white hover:bg-white/15 flex items-center gap-2.5 cursor-pointer transition-colors font-medium"
+                    className="w-full px-3 py-2 rounded-xl text-left text-xs text-white hover:bg-white/12 flex items-center gap-2.5 cursor-pointer transition-colors font-medium"
                   >
                     <IoTimeOutline className="w-4 h-4 text-white shrink-0" />
-                    <span className="text-white">Riwayat Nonton</span>
+                    <span>Riwayat Nonton</span>
                   </button>
 
-                  {/* 4. Putar Intro Sinematik Button */}
                   <button
+                    type="button"
                     onClick={() => {
                       setIsProfileMenuOpen(false);
                       window.dispatchEvent(new Event('play-zhafx-intro'));
                     }}
-                    className="w-full px-3 py-2.5 rounded-xl text-left text-xs text-white hover:bg-white/15 flex items-center gap-2.5 cursor-pointer transition-colors font-medium"
+                    className="w-full px-3 py-2 rounded-xl text-left text-xs text-white hover:bg-white/12 flex items-center gap-2.5 cursor-pointer transition-colors font-medium"
                   >
                     <IoVideocamOutline className="w-4 h-4 text-white shrink-0" />
-                    <span className="text-white">Putar Intro Sinematik</span>
+                    <span>Putar Intro Sinematik</span>
                   </button>
 
-                  {/* 5. Keluar Button */}
-                  <div className="pt-1.5 mt-1.5 border-t border-white/15">
+                  <div className="pt-1.5 mt-1.5 border-t border-white/12">
                     <button
+                      type="button"
                       onClick={handleLogout}
-                      className="w-full px-3 py-2.5 rounded-xl text-left text-xs text-white hover:bg-white/15 flex items-center gap-2.5 cursor-pointer transition-colors font-medium"
+                      className="w-full px-3 py-2 rounded-xl text-left text-xs text-white hover:bg-white/12 flex items-center gap-2.5 cursor-pointer transition-colors font-medium"
                     >
                       <IoLogOutOutline className="w-4 h-4 text-white shrink-0" />
-                      <span className="text-white">Keluar</span>
+                      <span>Keluar</span>
                     </button>
                   </div>
                 </div>
@@ -357,22 +336,18 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenFeatures, onOpenAuth }) =>
             </div>
           ) : (
             <button
+              type="button"
               onClick={onOpenAuth}
-              className={`flex items-center justify-center gap-1.5 px-4 py-2 rounded-full font-bold text-xs transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer min-h-[44px] min-w-[44px] ios-spring shrink-0 ${
-                hasScrolled
-                  ? 'bg-white hover:bg-zinc-100 text-[#06070B] shadow-md border border-transparent'
-                  : 'bg-transparent hover:bg-white/15 border border-white/30 hover:border-white/60 text-white shadow-none backdrop-blur-none'
-              }`}
+              className="flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-full bg-white hover:bg-zinc-200 text-[#06070B] font-bold text-xs transition-colors duration-150 cursor-pointer shrink-0"
               title="Login ke Akun"
             >
-              <IoLogInOutline className={`w-4 h-4 transition-colors duration-500 ${hasScrolled ? 'text-black' : 'text-white'}`} />
+              <IoLogInOutline className="w-4 h-4 text-black shrink-0" />
               <span>Login</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Profile Management Modal (Lazy loaded on demand) */}
       {isProfileModalOpen && (
         <React.Suspense fallback={null}>
           <ProfileModal

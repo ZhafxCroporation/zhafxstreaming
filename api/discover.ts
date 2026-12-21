@@ -13,7 +13,7 @@ export default async function handler(req: any, res: any) {
     req.url?.includes('/trending')
   );
 
-  const backends = ['https://api.framextv.cc'];
+  const backends = ['https://api.framextv.app'];
 
   // Handle Trending Requests
   if (isTrending) {
@@ -29,8 +29,8 @@ export default async function handler(req: any, res: any) {
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            Referer: 'https://framextv.cc/',
-            Origin: 'https://framextv.cc',
+            Referer: 'https://framextv.app/',
+            Origin: 'https://framextv.app',
             Accept: 'application/json',
           },
           signal: AbortSignal.timeout(5000),
@@ -71,8 +71,8 @@ export default async function handler(req: any, res: any) {
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            Referer: 'https://framextv.cc/',
-            Origin: 'https://framextv.cc',
+            Referer: 'https://framextv.app/',
+            Origin: 'https://framextv.app',
             Accept: 'application/json',
           },
           signal: AbortSignal.timeout(5000),
@@ -118,8 +118,8 @@ export default async function handler(req: any, res: any) {
         headers: {
           'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          Referer: 'https://framextv.cc/',
-          Origin: 'https://framextv.cc',
+          Referer: 'https://framextv.app/',
+          Origin: 'https://framextv.app',
           Accept: 'application/json',
         },
         signal: AbortSignal.timeout(5000),

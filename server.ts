@@ -278,16 +278,18 @@ app.all('/api/proxy', async (req: Request, res: Response) => {
   }
 
   let normalizedUrl = targetUrl;
-  if (normalizedUrl.includes('framextv.tech')) {
-    normalizedUrl = normalizedUrl.replace(/framextv\.tech/g, 'framextv.cc');
+  if (normalizedUrl.includes('framextv.cc')) {
+    normalizedUrl = normalizedUrl.replace(/framextv\.cc/g, 'framextv.app');
+  } else if (normalizedUrl.includes('framextv.tech')) {
+    normalizedUrl = normalizedUrl.replace(/framextv\.tech/g, 'framextv.app');
   } else if (normalizedUrl.includes('framextv.xyz')) {
-    normalizedUrl = normalizedUrl.replace(/framextv\.xyz/g, 'framextv.cc');
+    normalizedUrl = normalizedUrl.replace(/framextv\.xyz/g, 'framextv.app');
   }
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 10000);
   const isPost = req.method === 'POST';
-  const isFrameX = normalizedUrl.includes('framextv.cc');
+  const isFrameX = normalizedUrl.includes('framextv.app');
 
   try {
     const upstreamRes = await fetch(normalizedUrl, {
@@ -299,8 +301,8 @@ app.all('/api/proxy', async (req: Request, res: Response) => {
         'Accept': 'application/json, text/plain, */*',
         ...(isFrameX
           ? {
-              'Referer': 'https://framextv.cc/',
-              'Origin': 'https://framextv.cc',
+              'Referer': 'https://framextv.app/',
+              'Origin': 'https://framextv.app',
             }
           : {}),
         ...(isPost ? { 'Content-Type': 'application/json' } : {}),
@@ -605,7 +607,7 @@ function deduplicateTitles<T extends { id?: any; title?: string; type?: string; 
     if (cleanId) seenKeys.add(idKey);
     if (cleanTitle) seenKeys.add(cleanTitle);
 
-    // Ensure absolute poster & backdrop URLs matching framextv.cc
+    // Ensure absolute poster & backdrop URLs matching framextv.app
     if (item.poster) item.poster = formatPosterUrl(item.poster, 'w500');
     if (item.backdrop) item.backdrop = formatBackdropUrl(item.backdrop);
     if (item.overview) item.overview = getManualSynopsis(item.overview, item.title);
@@ -629,8 +631,8 @@ app.get('/api/home', async (req: Request, res: Response) => {
     return res.status(200).json(serverCachedHomeData);
   }
 
-  // Active FrameX backends (Strictly https://api.framextv.cc for maximum speed)
-  const backends = ['https://api.framextv.cc'];
+  // Active FrameX backends (Strictly https://api.framextv.app for maximum speed)
+  const backends = ['https://api.framextv.app'];
   let rawHomeData: any = null;
 
   for (const backend of backends) {
@@ -639,8 +641,8 @@ app.get('/api/home', async (req: Request, res: Response) => {
         headers: {
           'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          Referer: 'https://framextv.cc/',
-          Origin: 'https://framextv.cc',
+          Referer: 'https://framextv.app/',
+          Origin: 'https://framextv.app',
           Accept: 'application/json',
         },
         signal: AbortSignal.timeout(4000),
@@ -690,14 +692,14 @@ app.get('/api/home', async (req: Request, res: Response) => {
       : rails.popular_anime?.results || [];
 
     if (currentAnime.length === 0) {
-      for (const animeHost of ['https://api.framextv.cc']) {
+      for (const animeHost of ['https://api.framextv.app']) {
         try {
           const animeRes = await fetch(`${animeHost}/anime/api/discover?page=1`, {
             headers: {
               'User-Agent':
                 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-              Referer: 'https://framextv.cc/',
-              Origin: 'https://framextv.cc',
+              Referer: 'https://framextv.app/',
+              Origin: 'https://framextv.app',
               Accept: 'application/json',
             },
             signal: AbortSignal.timeout(4000),
@@ -778,7 +780,7 @@ app.get('/api/home', async (req: Request, res: Response) => {
 // FrameX Dedicated Catalog & Search Engine (Movie, TV & Anime)
 // ==========================================
 const FRAMEX_API_BACKENDS = [
-  'https://api.framextv.cc',
+  'https://api.framextv.app',
 ];
 
 interface ServerApiCacheItem {
@@ -813,8 +815,8 @@ async function fetchFromFrameXUpstream(
         headers: {
           'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          Referer: 'https://framextv.cc/',
-          Origin: 'https://framextv.cc',
+          Referer: 'https://framextv.app/',
+          Origin: 'https://framextv.app',
           Accept: 'application/json',
         },
         signal: AbortSignal.timeout(timeoutMs),
@@ -849,7 +851,7 @@ app.get('/api/discover', async (req: Request, res: Response) => {
 
   // Anime Discover via FrameX Anime API
   if (type === 'anime') {
-    for (const animeHost of ['https://api.framextv.cc']) {
+    for (const animeHost of ['https://api.framextv.app']) {
       try {
         const q = new URLSearchParams();
         q.set('page', page);
@@ -860,8 +862,8 @@ app.get('/api/discover', async (req: Request, res: Response) => {
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            Referer: 'https://framextv.cc/',
-            Origin: 'https://framextv.cc',
+            Referer: 'https://framextv.app/',
+            Origin: 'https://framextv.app',
             Accept: 'application/json',
           },
           signal: AbortSignal.timeout(4500),
@@ -1293,7 +1295,7 @@ app.get('/api/search', async (req: Request, res: Response) => {
       tasks.push(
         (async () => {
           const animeHosts = [
-            'https://api.framextv.cc/anime/api/search',
+            'https://api.framextv.app/anime/api/search',
           ];
           for (const host of animeHosts) {
             try {
@@ -1301,8 +1303,8 @@ app.get('/api/search', async (req: Request, res: Response) => {
                 headers: {
                   'User-Agent':
                     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-                  Referer: 'https://framextv.cc/',
-                  Origin: 'https://framextv.cc',
+                  Referer: 'https://framextv.app/',
+                  Origin: 'https://framextv.app',
                   Accept: 'application/json',
                 },
                 signal: AbortSignal.timeout(3500),
@@ -1527,8 +1529,8 @@ app.get('/api/providers', async (req: Request, res: Response) => {
       const upstreamRes = await fetch(`${FRAMEX_API_ORIGIN}/anime/api/providers`, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          'Referer': 'https://framextv.cc/',
-          'Origin': 'https://framextv.cc',
+          'Referer': 'https://framextv.app/',
+          'Origin': 'https://framextv.app',
         },
         signal: AbortSignal.timeout(4000),
       });
@@ -1548,8 +1550,8 @@ app.get('/api/providers', async (req: Request, res: Response) => {
     const upstreamRes = await fetch(`${FRAMEX_API_ORIGIN}/api/providers`, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Referer': 'https://framextv.cc/',
-        'Origin': 'https://framextv.cc',
+        'Referer': 'https://framextv.app/',
+        'Origin': 'https://framextv.app',
       },
       signal: AbortSignal.timeout(4000),
     });
@@ -1996,8 +1998,8 @@ app.get('/api/anime/providers', async (_req: Request, res: Response) => {
     const upstreamRes = await fetch(`${FRAMEX_API_ORIGIN}/anime/api/providers`, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Referer': 'https://framextv.cc/',
-        'Origin': 'https://framextv.cc',
+        'Referer': 'https://framextv.app/',
+        'Origin': 'https://framextv.app',
       },
       signal: AbortSignal.timeout(4000),
     });
@@ -2030,8 +2032,8 @@ app.get('/api/anime/discover', async (req: Request, res: Response) => {
       headers: {
         'User-Agent':
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        Referer: 'https://framextv.cc/',
-        Origin: 'https://framextv.cc',
+        Referer: 'https://framextv.app/',
+        Origin: 'https://framextv.app',
         Accept: 'application/json',
       },
       signal: AbortSignal.timeout(4500),
@@ -2089,9 +2091,9 @@ app.get('/api/anime/meta', async (req: Request, res: Response) => {
   return res.status(404).json({ success: false, error: 'Metadata anime tidak ditemukan.' });
 });
 
-// Helper: Query FrameX API directly to resolve anime ID or title (Strictly https://framextv.cc, no AniList)
+// Helper: Query FrameX API directly to resolve anime ID or title (Strictly https://framextv.app, no AniList)
 async function resolveAnimeId(id: string, title?: string): Promise<string | null> {
-  const backends = ['https://api.framextv.cc'];
+  const backends = ['https://api.framextv.app'];
   const searchTerm = title && title.trim() ? title.trim() : (isNaN(Number(id)) ? id : null);
 
   if (searchTerm) {
@@ -2102,8 +2104,8 @@ async function resolveAnimeId(id: string, title?: string): Promise<string | null
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            'Referer': 'https://framextv.cc/',
-            'Origin': 'https://framextv.cc',
+            'Referer': 'https://framextv.app/',
+            'Origin': 'https://framextv.app',
           },
         });
         if (res.ok) {
@@ -2126,7 +2128,7 @@ function extractRealUrl(rawUrl: string, defaultRef = 'https://megaplay.buzz/'): 
   let referer = defaultRef;
 
   if (url.startsWith('/')) {
-    url = `https://api.framextv.cc${url}`;
+    url = `https://api.framextv.app${url}`;
   }
 
   while (url.includes('/proxy?url=') || url.includes('/proxy/?url=') || url.includes('/subtitles/proxy?url=')) {
@@ -2168,8 +2170,8 @@ async function probeSingleProvider(
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      'Referer': 'https://framextv.cc/',
-      'Origin': 'https://framextv.cc',
+      'Referer': 'https://framextv.app/',
+      'Origin': 'https://framextv.app',
       'Accept': 'application/json, text/plain, */*',
     },
   });
@@ -2333,11 +2335,11 @@ app.all('/api/anime/proxy', async (req: Request, res: Response) => {
   const candidates: Array<{ url: string; headers: Record<string, string> }> = [
     { url: targetUrl, headers: reqHeaders },
     {
-      url: `https://api.framextv.cc/anime/api/proxy?url=${encodeURIComponent(targetUrl)}&ref=${encodeURIComponent(referer)}`,
+      url: `https://api.framextv.app/anime/api/proxy?url=${encodeURIComponent(targetUrl)}&ref=${encodeURIComponent(referer)}`,
       headers: {
         'User-Agent': reqHeaders['User-Agent'],
-        'Referer': 'https://framextv.cc/',
-        'Origin': 'https://framextv.cc',
+        'Referer': 'https://framextv.app/',
+        'Origin': 'https://framextv.app',
         'Accept': '*/*',
         ...(req.headers.range ? { 'Range': req.headers.range } : {}),
       },
@@ -2551,8 +2553,8 @@ app.get('/api/stream', async (req: Request, res: Response) => {
         headers: {
           'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          'Referer': 'https://framextv.cc/',
-          'Origin': 'https://framextv.cc',
+          'Referer': 'https://framextv.app/',
+          'Origin': 'https://framextv.app',
           'Accept': 'application/json, text/plain, */*',
         },
       });

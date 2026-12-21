@@ -17,8 +17,8 @@ export default async function handler(req: any, res: any) {
   const framexHeaders = {
     'User-Agent':
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-    Referer: 'https://framextv.cc/',
-    Origin: 'https://framextv.cc',
+    Referer: 'https://framextv.app/',
+    Origin: 'https://framextv.app',
     Accept: 'application/json',
   };
 
@@ -26,7 +26,7 @@ export default async function handler(req: any, res: any) {
     // 1. Check FrameX official anime metadata endpoint first
     try {
       const fxAnimeRes = await fetch(
-        `https://api.framextv.cc/anime/api/meta?id=${encodeURIComponent(id)}`,
+        `https://api.framextv.app/anime/api/meta?id=${encodeURIComponent(id)}`,
         { headers: framexHeaders, signal: AbortSignal.timeout(5000) }
       );
       if (fxAnimeRes.ok) {
@@ -96,7 +96,7 @@ export default async function handler(req: any, res: any) {
   q.set('type', type);
 
   try {
-    const upstreamRes = await fetch(`https://api.framextv.cc/api/details?${q.toString()}`, {
+    const upstreamRes = await fetch(`https://api.framextv.app/api/details?${q.toString()}`, {
       headers: framexHeaders,
       signal: AbortSignal.timeout(5000),
     });
