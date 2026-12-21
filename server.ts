@@ -21,8 +21,6 @@ import {
   getUserPublicProfile,
   getCommunityActivities,
   addCommunityActivity,
-  getTopWatchersLeaderboard,
-  getTopWatchedTitlesCatalog,
   recordWatchProgressForUser,
 } from './server/authService.ts';
 import type {
@@ -3555,34 +3553,6 @@ app.post('/api/community/activity', (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('[Community Post Activity Error]:', err);
     return res.status(500).json({ success: false, error: 'Gagal mencatat aktivitas komunitas.' });
-  }
-});
-
-// 6. Top Watchers Leaderboard Ranking
-app.get('/api/rankings/top-watchers', (req: Request, res: Response) => {
-  try {
-    const currentUserId = getUserIdFromAuthHeader(req) || undefined;
-    const period = String(req.query.period || 'all_time');
-    const leaderboard = getTopWatchersLeaderboard(period, currentUserId);
-    res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=60');
-    return res.status(200).json({ success: true, ...leaderboard });
-  } catch (err: any) {
-    console.error('[Top Watchers Leaderboard Error]:', err);
-    return res.status(500).json({ success: false, error: 'Gagal memuat ranking penonton.' });
-  }
-});
-
-// 7. Top Watched Titles Catalog Ranking
-app.get('/api/rankings/top-watched', (req: Request, res: Response) => {
-  try {
-    const type = String(req.query.type || 'all');
-    const period = String(req.query.period || 'all_time');
-    const catalog = getTopWatchedTitlesCatalog(type, period);
-    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
-    return res.status(200).json({ success: true, ...catalog });
-  } catch (err: any) {
-    console.error('[Top Watched Catalog Error]:', err);
-    return res.status(500).json({ success: false, error: 'Gagal memuat ranking tayangan paling banyak ditonton.' });
   }
 });
 

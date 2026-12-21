@@ -30,7 +30,6 @@ const NAV_ITEMS = [
   { label: 'Film', id: '/explore/movie' },
   { label: 'Serial TV', id: '/explore/tv' },
   { label: 'Anime', id: '/explore/anime' },
-  { label: 'Ranking', id: '/ranking' },
   { label: 'Daftar Saya', id: '/my-list' },
   { label: 'Riwayat', id: '/history' },
 ];
@@ -55,11 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenFeatures, onOpenAuth }) =>
 
   const currentActiveId =
     NAV_ITEMS.find((item) => item.id === currentPath)?.id ||
-    (currentPath.startsWith('/ranking') ||
-    currentPath.startsWith('/community') ||
-    currentPath.startsWith('/leaderboard')
-      ? '/ranking'
-      : currentPath.startsWith('/explore/movie')
+    (currentPath.startsWith('/explore/movie')
       ? '/explore/movie'
       : currentPath.startsWith('/explore/tv')
       ? '/explore/tv'
