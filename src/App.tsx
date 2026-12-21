@@ -127,6 +127,9 @@ function AppLayout() {
       return;
     }
 
+    // Only show donation modal on non-player pages if not seen this session
+    if (location.pathname.startsWith('/watch')) return;
+
     let hasSeenThisSession = false;
     try {
       hasSeenThisSession = Boolean(sessionStorage.getItem('zhafx_saweria_shown'));
@@ -138,7 +141,7 @@ function AppLayout() {
       setHasOpenedDonation(true);
       setIsDonationOpen(true);
     }
-  }, []);
+  }, [location.pathname]);
 
   useEffect(() => {
     const handleOpenDonation = () => {
@@ -148,33 +151,35 @@ function AppLayout() {
 
     window.addEventListener('open-zhafx-donation', handleOpenDonation);
 
-    // If intro was already completed previously this session, check if saweria still needs to be shown
-    let introSeen = false;
-    try {
-      introSeen = Boolean(sessionStorage.getItem('zhafx_intro_seen'));
-    } catch {}
+    // Do not auto-pop donation modal when opening a video player directly
+    if (!location.pathname.startsWith('/watch')) {
+      let introSeen = false;
+      try {
+        introSeen = Boolean(sessionStorage.getItem('zhafx_intro_seen'));
+      } catch {}
 
-    let saweriaSeen = false;
-    try {
-      saweriaSeen = Boolean(sessionStorage.getItem('zhafx_saweria_shown'));
-    } catch {}
+      let saweriaSeen = false;
+      try {
+        saweriaSeen = Boolean(sessionStorage.getItem('zhafx_saweria_shown'));
+      } catch {}
 
-    if (introSeen && !saweriaSeen) {
-      const isAuditOrBot =
-        typeof navigator !== 'undefined' &&
-        /bot|googlebot|crawler|spider|robot|crawling|lighthouse|pagespeed|chrome-lighthouse/i.test(
-          navigator.userAgent
-        );
-      if (!isAuditOrBot) {
-        setHasOpenedDonation(true);
-        setIsDonationOpen(true);
+      if (introSeen && !saweriaSeen) {
+        const isAuditOrBot =
+          typeof navigator !== 'undefined' &&
+          /bot|googlebot|crawler|spider|robot|crawling|lighthouse|pagespeed|chrome-lighthouse/i.test(
+            navigator.userAgent
+          );
+        if (!isAuditOrBot) {
+          setHasOpenedDonation(true);
+          setIsDonationOpen(true);
+        }
       }
     }
 
     return () => {
       window.removeEventListener('open-zhafx-donation', handleOpenDonation);
     };
-  }, []);
+  }, [location.pathname]);
 
   const handleCloseDonation = () => {
     setIsDonationOpen(false);
@@ -195,8 +200,8 @@ function AppLayout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#06070B] text-white relative selection:bg-white/20 selection:text-white">
-      {/* Apple iOS 26 Dynamic Ambient Blurred Backdrop */}
-      <LiquidBackground />
+      {/* Apple iOS 26 Dynamic Ambient Blurred Backdrop (unmounted during video playback to free 100% GPU) */}
+      {!isPlayerMode && <LiquidBackground />}
 
       {/* Global Offline Network Status Alert */}
       <OfflineIndicator />
@@ -204,8 +209,8 @@ function AppLayout() {
       {/* Lightweight GPU-composited Christmas snowfall (hidden in player mode) */}
       {!isPlayerMode && <ChristmasSnowfall />}
 
-      {/* Cinematic Logo Intro Animation -> on complete immediately triggers Saweria modal -> Homepage */}
-      <CinematicIntro onComplete={handleIntroComplete} />
+      {/* Cinematic Logo Intro Animation (skipped when landing directly on /watch video player) */}
+      {!isPlayerMode && <CinematicIntro onComplete={handleIntroComplete} />}
 
       {!isPlayerMode && (
         <Navbar
@@ -225,12 +230,12 @@ function AppLayout() {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={location.pathname}
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: isPlayerMode ? 0 : 10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
+              exit={{ opacity: 0, y: isPlayerMode ? 0 : -4 }}
               transition={{
-                duration: 0.2,
-                ease: [0.16, 1, 0.3, 1], // iOS fluid spring physics curve
+                duration: isPlayerMode ? 0.14 : 0.18,
+                ease: [0.16, 1, 0.3, 1],
               }}
               className="w-full flex-1 flex flex-col"
             >

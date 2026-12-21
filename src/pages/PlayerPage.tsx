@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   IoArrowBackOutline as ArrowLeft,
@@ -30,9 +30,9 @@ import { api } from '../services/api';
 import { Title, MediaType, Episode } from '../types';
 import { storage } from '../lib/storage';
 import { useMyList } from '../hooks/useMyList';
-import { useActiveMedia } from '../context/ActiveMediaContext';
 import { MediaRow } from '../components/MediaRow';
 import { SEOHead } from '../components/SEOHead';
+import { optimizeTmdbImage } from '../lib/image';
 import {
   type ServerOption,
   MOVIE_SERVERS,
@@ -112,6 +112,7 @@ export const PlayerPage: React.FC = () => {
     show: boolean;
   } | null>(null);
   const lastSaveTimeRef = useRef<number>(0);
+  const lastServerSyncRef = useRef<number>(0);
   const currentPlaybackTimeRef = useRef<number>(0);
   const playbackDurationRef = useRef<number>(0);
 
@@ -119,13 +120,13 @@ export const PlayerPage: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isOverviewExpanded, setIsOverviewExpanded] = useState(false);
   const [episodeViewMode, setEpisodeViewMode] = useState<'visual' | 'grid'>('visual');
+  const [visibleEpisodeCount, setVisibleEpisodeCount] = useState<number>(24);
   const [selectedSeason, setSelectedSeason] = useState<number>(seasonNum);
   const [episodesList, setEpisodesList] = useState<Episode[]>([]);
   const [showShareToast, setShowShareToast] = useState(false);
   const [isTipDismissed, setIsTipDismissed] = useState(false);
 
   const { isSaved, toggle } = useMyList();
-  const { setActiveMedia } = useActiveMedia();
   const playerContainerRef = useRef<HTMLDivElement | null>(null);
   const isNativeFsActive = useRef<boolean>(false);
 
@@ -206,12 +207,22 @@ export const PlayerPage: React.FC = () => {
     [id, mediaType, seasonNum, episodeNum]
   );
 
-  // Load Title Metadata & Episode List
+  // Keep selectedSeason synced with route param when navigating between seasons
+  useEffect(() => {
+    setSelectedSeason(seasonNum);
+  }, [seasonNum]);
+
+  // Reset visible episode cap when switching titles
+  useEffect(() => {
+    setVisibleEpisodeCount(Math.max(24, episodeNum + 12));
+  }, [id, seasonNum]);
+
+  // Load Title Metadata (split from season episodes so switching seasons doesn't refetch full details)
   useEffect(() => {
     if (!id) return;
     const controller = new AbortController();
 
-    const fetchInitData = async () => {
+    const fetchDetails = async () => {
       try {
         const details = await api.getDetails(id, mediaType, controller.signal).catch(() => null);
         if (controller.signal.aborted) return;
@@ -220,7 +231,7 @@ export const PlayerPage: React.FC = () => {
         if (details) {
           finalTitle = details;
         } else {
-          const historyItem = storage.getHistory().find((h) => h.id === id);
+          const historyItem = storage.getLatestHistoryById(id);
           const myListItem = storage.getMyList().find((m) => m.id === id);
           finalTitle = {
             id,
@@ -238,19 +249,6 @@ export const PlayerPage: React.FC = () => {
 
         setTitle(finalTitle);
         recordHistory(finalTitle);
-        if (finalTitle.backdrop || finalTitle.poster) {
-          setActiveMedia(finalTitle.backdrop || finalTitle.poster, finalTitle.title);
-        }
-
-        if (mediaType === 'tv') {
-          api.getSeasonEpisodes(id, selectedSeason, controller.signal)
-            .then((eps) => setEpisodesList(eps))
-            .catch(() => {});
-        } else if (mediaType === 'anime') {
-          api.getAnimeEpisodes(id, controller.signal)
-            .then((eps) => setEpisodesList(eps))
-            .catch(() => {});
-        }
       } catch (err: any) {
         if (!controller.signal.aborted) {
           console.warn('[PlayerPage] Init error:', err?.message || err);
@@ -258,33 +256,58 @@ export const PlayerPage: React.FC = () => {
       }
     };
 
-    fetchInitData();
+    fetchDetails();
     return () => controller.abort();
-  }, [id, mediaType, seasonNum, episodeNum, selectedSeason, recordHistory, searchParams, setActiveMedia]);
+  }, [id, mediaType, seasonNum, episodeNum, recordHistory, searchParams]);
 
-  // Synchronize and persist playback progress into local storage
+  // Load Season / Anime Episode List independently
+  useEffect(() => {
+    if (!id || (mediaType !== 'tv' && mediaType !== 'anime')) return;
+    const controller = new AbortController();
+
+    if (mediaType === 'tv') {
+      api.getSeasonEpisodes(id, selectedSeason, controller.signal)
+        .then((eps) => {
+          if (!controller.signal.aborted) setEpisodesList(eps);
+        })
+        .catch(() => {});
+    } else if (mediaType === 'anime') {
+      api.getAnimeEpisodes(id, controller.signal)
+        .then((eps) => {
+          if (!controller.signal.aborted) setEpisodesList(eps);
+        })
+        .catch(() => {});
+    }
+
+    return () => controller.abort();
+  }, [id, mediaType, selectedSeason]);
+
+  // Synchronize and persist playback progress into local storage (silent during playback to avoid re-render storms)
   const saveProgressNow = useCallback(
-    (curTime: number, durTime: number, forceCompleted?: boolean) => {
+    (curTime: number, durTime: number, forceCompleted?: boolean, options?: { silent?: boolean; syncServer?: boolean }) => {
       if (!id || !title || curTime <= 2) return;
-      storage.saveProgress({
-        contentId: id,
-        mediaType,
-        title: title.title,
-        poster: title.poster,
-        backdrop: title.backdrop,
-        year: title.year,
-        season: mediaType === 'tv' ? seasonNum : undefined,
-        episode: mediaType === 'tv' || mediaType === 'anime' ? episodeNum : undefined,
-        episodeName:
-          mediaType === 'tv'
-            ? `Musim ${seasonNum} Ep ${episodeNum}`
-            : mediaType === 'anime'
-            ? `Episode ${episodeNum}`
-            : undefined,
-        currentTime: curTime,
-        duration: durTime,
-        completed: forceCompleted,
-      });
+      storage.saveProgress(
+        {
+          contentId: id,
+          mediaType,
+          title: title.title,
+          poster: title.poster,
+          backdrop: title.backdrop,
+          year: title.year,
+          season: mediaType === 'tv' ? seasonNum : undefined,
+          episode: mediaType === 'tv' || mediaType === 'anime' ? episodeNum : undefined,
+          episodeName:
+            mediaType === 'tv'
+              ? `Musim ${seasonNum} Ep ${episodeNum}`
+              : mediaType === 'anime'
+              ? `Episode ${episodeNum}`
+              : undefined,
+          currentTime: curTime,
+          duration: durTime,
+          completed: forceCompleted,
+        },
+        options
+      );
     },
     [id, title, mediaType, seasonNum, episodeNum]
   );
@@ -346,9 +369,11 @@ export const PlayerPage: React.FC = () => {
             playbackDurationRef.current = dur;
           }
           const now = Date.now();
-          if (now - lastSaveTimeRef.current >= 2500) {
+          if (now - lastSaveTimeRef.current >= 15000) {
             lastSaveTimeRef.current = now;
-            saveProgressNow(time, dur);
+            const shouldSyncServer = now - lastServerSyncRef.current >= 30000;
+            if (shouldSyncServer) lastServerSyncRef.current = now;
+            saveProgressNow(time, dur, undefined, { silent: true, syncServer: shouldSyncServer });
           }
         }
       } catch {}
@@ -358,17 +383,20 @@ export const PlayerPage: React.FC = () => {
     return () => window.removeEventListener('message', handleMessage);
   }, [saveProgressNow]);
 
-  // Periodic active watch tracker for embed player to keep timestamp updated in local storage
+  // Lightweight periodic active watch tracker (15s silent local save, 30s server sync — zero React re-renders)
   useEffect(() => {
     if (isIframeLoading || !isPlayable || !title) return;
 
     const interval = setInterval(() => {
       if (document.hidden) return;
-      currentPlaybackTimeRef.current += 3;
+      currentPlaybackTimeRef.current += 15;
       const cur = currentPlaybackTimeRef.current;
       const dur = playbackDurationRef.current || (mediaType === 'movie' ? 7200 : 1500);
-      saveProgressNow(cur, dur);
-    }, 3000);
+      const now = Date.now();
+      const shouldSyncServer = now - lastServerSyncRef.current >= 30000;
+      if (shouldSyncServer) lastServerSyncRef.current = now;
+      saveProgressNow(cur, dur, undefined, { silent: true, syncServer: shouldSyncServer });
+    }, 15000);
 
     return () => clearInterval(interval);
   }, [isIframeLoading, isPlayable, title, saveProgressNow, mediaType]);
@@ -377,7 +405,10 @@ export const PlayerPage: React.FC = () => {
   useEffect(() => {
     const handleUnload = () => {
       if (currentPlaybackTimeRef.current > 3) {
-        saveProgressNow(currentPlaybackTimeRef.current, playbackDurationRef.current);
+        saveProgressNow(currentPlaybackTimeRef.current, playbackDurationRef.current, undefined, {
+          silent: true,
+          syncServer: true,
+        });
       }
     };
 
@@ -386,7 +417,10 @@ export const PlayerPage: React.FC = () => {
 
     return () => {
       if (currentPlaybackTimeRef.current > 3) {
-        saveProgressNow(currentPlaybackTimeRef.current, playbackDurationRef.current);
+        saveProgressNow(currentPlaybackTimeRef.current, playbackDurationRef.current, undefined, {
+          silent: true,
+          syncServer: true,
+        });
       }
       window.removeEventListener('beforeunload', handleUnload);
       window.removeEventListener('pagehide', handleUnload);
@@ -464,28 +498,36 @@ export const PlayerPage: React.FC = () => {
     setIframeKey((k) => k + 1);
   };
 
-  // Build clean FrameX Embed URL (HTTPS only, URL and URLSearchParams, no double encoding, no_ads=1)
-  const buildEmbedUrl = (): string => {
-    if (!isPlayable) return '';
+  // Build stable FrameX Embed URL once per video/episode/server/reload key.
+  // Never re-computes when async metadata arrives or resumePrompt is dismissed,
+  // eliminating double/triple iframe reloads that cause severe playback lag.
+  const embedUrl = useMemo((): string => {
+    if (!isPlayable || !id) return '';
 
+    const cleanId = String(id).trim();
+    const prog = storage.getProgress(
+      cleanId,
+      mediaType === 'tv' ? seasonNum : undefined,
+      mediaType === 'tv' || mediaType === 'anime' ? episodeNum : undefined
+    );
     const resumeTimeSec =
-      resumePrompt?.time && resumePrompt.time > 5 ? Math.floor(resumePrompt.time) : 0;
+      prog && prog.currentTime > 5 && !prog.completed ? Math.floor(prog.currentTime) : 0;
+    const initialTitle = searchParams.get('title') || storage.getLatestHistoryById(cleanId)?.title || undefined;
 
     return buildFrameXEmbedUrl({
       type: mediaType,
-      id: String(id).trim(),
+      id: cleanId,
       season: Math.max(1, seasonNum),
       episode: Math.max(1, episodeNum),
       provider: activeServer.provider,
       autoplay: true,
       muted: false,
-      title: title?.title,
+      title: initialTitle,
       audio: animeAudio,
       resumeTimeSec,
     });
-  };
-
-  const embedUrl = buildEmbedUrl();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlayable, id, mediaType, seasonNum, episodeNum, activeServer.provider, animeAudio, iframeKey]);
 
   // Fullscreen tracking & cross-browser synchronization
   useEffect(() => {
@@ -689,8 +731,17 @@ export const PlayerPage: React.FC = () => {
   const hasPrevEpisode = episodeNum > 1;
   const hasNextEpisode = (mediaType === 'tv' || mediaType === 'anime') && episodeNum < totalEpisodes;
 
-  const currentEpisodeObj = episodesList.find((e) => e.number === episodeNum);
-  const nextEpisodeObj = episodesList.find((e) => e.number === episodeNum + 1);
+  const episodeMap = useMemo(() => {
+    const map = new Map<number, Episode>();
+    for (const ep of episodesList) {
+      map.set(ep.number, ep);
+    }
+    return map;
+  }, [episodesList]);
+
+  const totalEpisodeCount = episodesList.length || totalEpisodes;
+  const currentEpisodeObj = episodeMap.get(episodeNum);
+  const nextEpisodeObj = episodeMap.get(episodeNum + 1);
   const nextEpisodeTitle = nextEpisodeObj?.name || (hasNextEpisode ? `Episode ${episodeNum + 1}` : null);
 
   const navigateEpisode = (targetEp: number) => {
@@ -819,10 +870,10 @@ export const PlayerPage: React.FC = () => {
           THE PLAYER CONTAINER
           ========================================================================= */}
       <div className={isFullscreen ? 'fixed inset-0 z-[2147483647] w-full h-full p-0 m-0 bg-black flex items-center justify-center' : 'w-full max-w-5xl mx-auto px-3 sm:px-6 mt-1 sm:mt-2 relative'}>
-        {/* Failover Toast Notice */}
+        {/* Failover Toast Notice (no backdrop-blur over live video plane) */}
         {failoverNotice && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full bg-zinc-900/90 border border-amber-500/40 text-amber-300 text-xs font-semibold flex items-center gap-2 shadow-2xl backdrop-blur-md pointer-events-none animate-fade-in">
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full bg-zinc-950/95 border border-amber-500/40 text-amber-300 text-xs font-semibold flex items-center gap-2 shadow-lg pointer-events-none">
+            <span className="w-2 h-2 rounded-full bg-amber-400" />
             <span>{failoverNotice}</span>
           </div>
         )}
@@ -832,10 +883,10 @@ export const PlayerPage: React.FC = () => {
           id="player-container"
           ref={playerContainerRef}
           onDragStart={(e) => e.preventDefault()}
-          className={`transition-all duration-300 select-none overflow-hidden bg-black ${
+          className={`select-none overflow-hidden bg-black ${
             isFullscreen
               ? 'fixed inset-0 z-[2147483647] w-screen h-screen h-[100dvh] m-0 p-0 rounded-none border-0 bg-black flex items-center justify-center touch-none overscroll-none'
-              : 'relative w-full aspect-video rounded-2xl sm:rounded-3xl border border-white/10 sm:border-white/15 bg-black shadow-[0_20px_50px_rgba(0,0,0,0.95)] overscroll-none'
+              : 'relative w-full aspect-video rounded-2xl sm:rounded-3xl border border-white/10 sm:border-white/15 bg-black shadow-xl overscroll-none'
           }`}
           style={{
             touchAction: isFullscreen ? 'none' : 'pan-y',
@@ -852,14 +903,14 @@ export const PlayerPage: React.FC = () => {
                   height: '100dvh',
                   zIndex: 2147483647,
                 }
-              : {}),
+              : { contain: 'layout paint style' }),
           }}
         >
-          {/* Interactive Resume Notification Banner */}
+          {/* Interactive Resume Notification Banner (solid dark surface, zero backdrop-blur over video) */}
           {resumePrompt && resumePrompt.show && resumePrompt.time > 10 && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 max-w-[94%] px-3.5 sm:px-4 py-2 rounded-full bg-[#12162A]/90 border border-[#FFB224]/30 text-white text-xs font-medium flex items-center justify-between gap-3 shadow-[0_12px_32px_rgba(0,0,0,0.85)] backdrop-blur-md animate-fade-in pointer-events-auto">
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 max-w-[94%] px-3.5 sm:px-4 py-2 rounded-full bg-[#12162A]/95 border border-[#FFB224]/30 text-white text-xs font-medium flex items-center justify-between gap-3 shadow-xl pointer-events-auto">
               <div className="flex items-center gap-2 truncate">
-                <span className="w-2 h-2 rounded-full bg-[#FFB224] animate-pulse shrink-0" />
+                <span className="w-2 h-2 rounded-full bg-[#FFB224] shrink-0" />
                 <span className="truncate">
                   Melanjutkan dari <span className="font-mono text-[#FFB224] font-bold">{resumePrompt.formatted}</span>
                 </span>
@@ -949,9 +1000,9 @@ export const PlayerPage: React.FC = () => {
             </div>
           )}
 
-          {/* Loading Indicator Spinner (for iframe mode) */}
+          {/* Loading Indicator Spinner (solid opaque dark to avoid GPU readback over iframe) */}
           {isIframeLoading && isPlayable && (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#06070B]/85 backdrop-blur-sm space-y-3 pointer-events-none">
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#06070B]/95 space-y-3 pointer-events-none">
               <div className="w-10 h-10 border-3 border-white/20 border-t-[#FFB224] rounded-full animate-spin" />
               <span className="text-xs font-mono text-white/80 tracking-wider">
                 Menghubungkan ke {activeServer.name}...
@@ -959,7 +1010,7 @@ export const PlayerPage: React.FC = () => {
             </div>
           )}
 
-          {/* Floating Fullscreen button on Player box (Bottom-Right) */}
+          {/* Floating Fullscreen button on Player box (Bottom-Right, no backdrop-blur over video) */}
           {!isFullscreen && isPlayable && (
             <div className="absolute bottom-3 right-3 z-30 pointer-events-auto">
               <button
@@ -967,7 +1018,7 @@ export const PlayerPage: React.FC = () => {
                 onClick={toggleFullscreen}
                 aria-label="Layar Penuh"
                 title="Layar Penuh (F)"
-                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-black/75 hover:bg-black/95 text-white flex items-center justify-center backdrop-blur-md cursor-pointer transition-all border border-white/25 hover:scale-105 active:scale-95 shadow-2xl"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-black/85 hover:bg-black text-white flex items-center justify-center cursor-pointer transition-colors border border-white/25 active:scale-95 shadow-lg"
               >
                 <Maximize className="w-4 h-4 text-white" />
               </button>
@@ -995,15 +1046,15 @@ export const PlayerPage: React.FC = () => {
           KETERANGAN DI BAWAH PLAYER (SEPERTI PADA FRAMEXTV)
           ========================================================================= */}
       {!isFullscreen && (
-        <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-4 space-y-4">
-        {/* 1. Server Tip Banner (FrameX Style) */}
+        <div
+          className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-4 space-y-4"
+          style={{ contain: 'layout style' }}
+        >
+        {/* 1. Server Tip Banner (lightweight solid surface, no blur or ping loop) */}
         {!isTipDismissed && (
-          <aside className="px-3.5 py-2.5 rounded-xl bg-zinc-900/90 border border-amber-500/25 backdrop-blur-md shadow-lg flex items-center justify-between gap-2.5 text-xs text-zinc-300 animate-in fade-in">
+          <aside className="px-3.5 py-2.5 rounded-xl bg-zinc-900/95 border border-amber-500/25 shadow-md flex items-center justify-between gap-2.5 text-xs text-zinc-300">
             <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-              <div className="relative flex items-center justify-center shrink-0">
-                <span className="animate-ping absolute inline-flex h-2 w-2 rounded-full bg-amber-400 opacity-60" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
-              </div>
+              <span className="inline-flex rounded-full h-2 w-2 bg-amber-400 shrink-0" />
               <p className="leading-snug">
                 <span className="font-semibold text-white">Buffering atau lambat memuat?</span>{' '}
                 <span className="text-zinc-400 hidden sm:inline">Ganti server streaming melalui tombol server di bawah ini.</span>
@@ -1234,9 +1285,9 @@ export const PlayerPage: React.FC = () => {
                       setIsIframeLoading(true);
                       setIframeKey((k) => k + 1);
                     }}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-[transform,background-color,color,border-color,box-shadow] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer flex items-center gap-1.5 shrink-0 transform-gpu will-change-transform ${
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors duration-200 cursor-pointer flex items-center gap-1.5 shrink-0 ${
                       isActive
-                        ? 'bg-[#FFB224] text-black shadow-lg scale-105'
+                        ? 'bg-[#FFB224] text-black shadow-md'
                         : 'bg-white/10 hover:bg-white/20 text-white/80 hover:text-white border border-white/15 active:scale-95'
                     }`}
                   >
@@ -1265,6 +1316,7 @@ export const PlayerPage: React.FC = () => {
           <div
             id="episode-browser-section"
             className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-zinc-950/80 border border-white/[0.08] shadow-xl space-y-4"
+            style={{ contentVisibility: 'auto', containIntrinsicSize: '420px', contain: 'layout style' }}
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/[0.06]">
               <div className="flex items-center gap-2.5">
@@ -1273,7 +1325,7 @@ export const PlayerPage: React.FC = () => {
                   Daftar Episode {mediaType === 'tv' ? `(Musim ${seasonNum})` : 'Anime'}
                 </h3>
                 <span className="text-xs text-white/40 font-mono">
-                  {episodesList.length || totalEpisodes} Episode
+                  {totalEpisodeCount} Episode
                 </span>
               </div>
 
@@ -1282,7 +1334,7 @@ export const PlayerPage: React.FC = () => {
                 <div className="flex p-0.5 rounded-full bg-white/10 border border-white/15 text-[11px]">
                   <button
                     onClick={() => setEpisodeViewMode('visual')}
-                    className={`px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-full font-bold transition-colors cursor-pointer ${
                       episodeViewMode === 'visual' ? 'bg-[#FFB224] text-black' : 'text-white/70'
                     }`}
                   >
@@ -1290,7 +1342,7 @@ export const PlayerPage: React.FC = () => {
                   </button>
                   <button
                     onClick={() => setEpisodeViewMode('grid')}
-                    className={`px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-full font-bold transition-colors cursor-pointer ${
                       episodeViewMode === 'grid' ? 'bg-[#FFB224] text-black' : 'text-white/70'
                     }`}
                   >
@@ -1300,92 +1352,110 @@ export const PlayerPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Episode Content with iOS momentum scrolling */}
+            {/* Episode Content with iOS momentum scrolling & windowed rendering */}
             {episodeViewMode === 'visual' ? (
-              <div
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 max-h-[460px] overflow-y-auto pr-1"
-                style={{ WebkitOverflowScrolling: 'touch' }}
-              >
-                {Array.from({ length: episodesList.length || totalEpisodes }, (_, i) => i + 1).map((ep) => {
-                  const isCurrent = ep === episodeNum;
-                  const matchingEp = episodesList.find((e) => e.number === ep);
-                  const epThumb = matchingEp?.still || matchingEp?.stillPath || title?.backdrop || title?.poster;
-                  const fallbackThumb = title?.backdrop || title?.poster || '';
+              <>
+                <div
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 max-h-[460px] overflow-y-auto pr-1"
+                  style={{ WebkitOverflowScrolling: 'touch' }}
+                >
+                  {Array.from(
+                    { length: Math.min(totalEpisodeCount, visibleEpisodeCount) },
+                    (_, i) => i + 1
+                  ).map((ep) => {
+                    const isCurrent = ep === episodeNum;
+                    const matchingEp = episodeMap.get(ep);
+                    const rawThumb = matchingEp?.still || matchingEp?.stillPath || title?.backdrop || title?.poster || '';
+                    const epThumb = rawThumb ? optimizeTmdbImage(rawThumb, 'w300') : '';
+                    const fallbackThumb = title?.backdrop || title?.poster ? optimizeTmdbImage(title?.backdrop || title?.poster, 'w300') : '';
 
-                  return (
-                    <button
-                      key={ep}
-                      onClick={() => navigateEpisode(ep)}
-                      className={`flex items-start gap-3 p-2.5 rounded-2xl border text-left transition-all cursor-pointer group relative overflow-hidden min-h-[56px] active:scale-[0.98] ${
-                        isCurrent
-                          ? 'bg-[#FFB224]/15 border-[#FFB224] shadow-lg scale-[1.01]'
-                          : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20'
-                      }`}
-                    >
-                      {/* Thumbnail Container */}
-                      <div className="w-24 sm:w-28 aspect-video rounded-xl overflow-hidden bg-black/40 shrink-0 relative">
-                        {epThumb || fallbackThumb ? (
-                          <img
-                            src={epThumb || fallbackThumb}
-                            alt={`Ep ${ep}`}
-                            loading="lazy"
-                            onError={(e) => {
-                              if (fallbackThumb && (e.currentTarget as HTMLImageElement).src !== fallbackThumb) {
-                                (e.currentTarget as HTMLImageElement).src = fallbackThumb;
-                              }
-                            }}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-white/30 text-xs font-mono">
-                            Ep {ep}
-                          </div>
-                        )}
-
-                        <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Play className="w-4 h-4 fill-white text-white" />
-                        </div>
-
-                        <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/80 font-mono text-[9px] font-bold text-white">
-                          Ep {ep}
-                        </span>
-                      </div>
-
-                      {/* Episode Details */}
-                      <div className="flex-1 min-w-0 py-0.5">
-                        <div className="flex items-center justify-between gap-1">
-                          <h4 className={`text-xs font-bold truncate ${isCurrent ? 'text-[#FFB224]' : 'text-white'}`}>
-                            {matchingEp?.name || `Episode ${ep}`}
-                          </h4>
-                          {isCurrent && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#FFB224] text-black text-[9px] font-extrabold uppercase shrink-0">
-                              Sedang Diputar
-                            </span>
+                    return (
+                      <button
+                        key={ep}
+                        onClick={() => navigateEpisode(ep)}
+                        className={`flex items-start gap-3 p-2.5 rounded-2xl border text-left transition-colors cursor-pointer group relative overflow-hidden min-h-[56px] active:scale-[0.98] ${
+                          isCurrent
+                            ? 'bg-[#FFB224]/15 border-[#FFB224] shadow-md'
+                            : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20'
+                        }`}
+                      >
+                        {/* Thumbnail Container */}
+                        <div className="w-24 sm:w-28 aspect-video rounded-xl overflow-hidden bg-black/40 shrink-0 relative">
+                          {epThumb || fallbackThumb ? (
+                            <img
+                              src={epThumb || fallbackThumb}
+                              alt={`Ep ${ep}`}
+                              width={112}
+                              height={63}
+                              loading="lazy"
+                              decoding="async"
+                              onError={(e) => {
+                                if (fallbackThumb && (e.currentTarget as HTMLImageElement).src !== fallbackThumb) {
+                                  (e.currentTarget as HTMLImageElement).src = fallbackThumb;
+                                }
+                              }}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-white/30 text-xs font-mono">
+                              Ep {ep}
+                            </div>
                           )}
+
+                          <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Play className="w-4 h-4 fill-white text-white" />
+                          </div>
+
+                          <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/80 font-mono text-[9px] font-bold text-white">
+                            Ep {ep}
+                          </span>
                         </div>
-                        <p className="text-[11px] text-white/50 line-clamp-2 mt-1 leading-relaxed">
-                          {matchingEp?.overview || 'Klik untuk memutar episode ini secara instan.'}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+
+                        {/* Episode Details */}
+                        <div className="flex-1 min-w-0 py-0.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <h4 className={`text-xs font-bold truncate ${isCurrent ? 'text-[#FFB224]' : 'text-white'}`}>
+                              {matchingEp?.name || `Episode ${ep}`}
+                            </h4>
+                            {isCurrent && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#FFB224] text-black text-[9px] font-extrabold uppercase shrink-0">
+                                Sedang Diputar
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-white/50 line-clamp-2 mt-1 leading-relaxed">
+                            {matchingEp?.overview || 'Klik untuk memutar episode ini secara instan.'}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                {totalEpisodeCount > visibleEpisodeCount && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleEpisodeCount((c) => Math.min(totalEpisodeCount, c + 48))}
+                    className="w-full py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold text-white/85 cursor-pointer transition-colors"
+                  >
+                    Tampilkan lebih banyak episode ({visibleEpisodeCount} dari {totalEpisodeCount})
+                  </button>
+                )}
+              </>
             ) : (
               /* Grid View (Quick Numbers with iOS touch momentum scrolling) */
               <div
                 className="grid grid-cols-6 sm:grid-cols-10 md:grid-cols-12 gap-2 max-h-[300px] overflow-y-auto pr-1"
                 style={{ WebkitOverflowScrolling: 'touch' }}
               >
-                {Array.from({ length: episodesList.length || totalEpisodes }, (_, i) => i + 1).map((ep) => {
+                {Array.from({ length: totalEpisodeCount }, (_, i) => i + 1).map((ep) => {
                   const isCurrent = ep === episodeNum;
                   return (
                     <button
                       key={ep}
                       onClick={() => navigateEpisode(ep)}
-                      className={`h-10 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
+                      className={`h-10 rounded-xl font-mono text-xs font-bold transition-colors cursor-pointer flex items-center justify-center ${
                         isCurrent
-                          ? 'bg-[#FFB224] text-black shadow-lg scale-105'
+                          ? 'bg-[#FFB224] text-black shadow-md'
                           : 'bg-white/10 hover:bg-white/20 text-white/80 hover:text-white border border-white/10'
                       }`}
                       title={`Episode ${ep}`}
@@ -1401,7 +1471,10 @@ export const PlayerPage: React.FC = () => {
 
         {/* 6. Sinopsis & Informasi Detail */}
         {title && (
-          <div className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-zinc-950/80 border border-white/[0.08] shadow-xl space-y-4">
+          <div
+            className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-zinc-950/80 border border-white/[0.08] shadow-xl space-y-4"
+            style={{ contentVisibility: 'auto', containIntrinsicSize: '260px', contain: 'layout style' }}
+          >
             <div className="flex items-center gap-2">
               <Info className="w-4 h-4 text-[#FFB224]" />
               <h3 className="text-base font-bold text-white">Sinopsis & Keterangan Lengkap</h3>
@@ -1449,7 +1522,15 @@ export const PlayerPage: React.FC = () => {
                       className="flex items-center gap-2 bg-white/[0.04] p-1.5 pr-3 rounded-full border border-white/10 shrink-0"
                     >
                       {c.profile ? (
-                        <img src={c.profile} alt={c.name} className="w-8 h-8 rounded-full object-cover" />
+                        <img
+                          src={optimizeTmdbImage(c.profile, 'w185')}
+                          alt={c.name}
+                          width={32}
+                          height={32}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-8 h-8 rounded-full object-cover"
+                        />
                       ) : (
                         <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-[10px] font-bold text-white">
                           {c.name.slice(0, 1)}
@@ -1469,7 +1550,7 @@ export const PlayerPage: React.FC = () => {
 
         {/* 7. Rekomendasi Tayangan Serupa (More Like This) */}
         {title && title.similar && title.similar.length > 0 && (
-          <div className="pt-4">
+          <div className="pt-4" style={{ contentVisibility: 'auto', containIntrinsicSize: '320px' }}>
             <MediaRow
               title="Rekomendasi Tayangan Serupa"
               items={title.similar}

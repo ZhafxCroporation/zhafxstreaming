@@ -438,23 +438,29 @@ export const storage = {
     }
   },
 
-  saveProgress(item: {
-    contentId: string;
-    mediaType: 'movie' | 'tv' | 'anime';
-    title: string;
-    poster: string;
-    backdrop?: string;
-    year: string;
-    season?: number;
-    episode?: number;
-    episodeName?: string;
-    currentTime: number;
-    duration: number;
-    progressPercentage?: number;
-    completed?: boolean;
-  }): void {
+  saveProgress(
+    item: {
+      contentId: string;
+      mediaType: 'movie' | 'tv' | 'anime';
+      title: string;
+      poster: string;
+      backdrop?: string;
+      year: string;
+      season?: number;
+      episode?: number;
+      episodeName?: string;
+      currentTime: number;
+      duration: number;
+      progressPercentage?: number;
+      completed?: boolean;
+    },
+    options?: { silent?: boolean; syncServer?: boolean }
+  ): void {
     try {
       if (!item.contentId) return;
+
+      const silent = Boolean(options?.silent);
+      const syncServer = options?.syncServer !== false;
 
       const duration = Math.max(0, item.duration || 0);
       const currentTime = Math.max(0, item.currentTime || 0);
@@ -465,22 +471,20 @@ export const storage = {
           ? Math.min(100, Math.round((currentTime / duration) * 100))
           : 0;
 
-      const completed = item.completed ?? (progressPercentage >= 95);
+      const completed = item.completed ?? progressPercentage >= 95;
+      const now = Date.now();
 
       const scopedKey = getScopedKey(KEYS.PROGRESS);
-      const data = localStorage.getItem(scopedKey);
-      const current: WatchProgress[] = data ? JSON.parse(data) : [];
+      const current = storage.getAllProgress();
 
-      const filtered = Array.isArray(current)
-        ? current.filter(
-            (p: WatchProgress) =>
-              !(
-                p.contentId === item.contentId &&
-                (item.season === undefined || p.season === item.season) &&
-                (item.episode === undefined || p.episode === item.episode)
-              )
+      const filtered = current.filter(
+        (p: WatchProgress) =>
+          !(
+            p.contentId === item.contentId &&
+            (item.season === undefined || p.season === item.season) &&
+            (item.episode === undefined || p.episode === item.episode)
           )
-        : [];
+      );
 
       const updatedProgress: WatchProgress = {
         id: `${item.contentId}_s${item.season || 1}_e${item.episode || 1}`,
@@ -496,17 +500,29 @@ export const storage = {
         currentTime,
         duration,
         progressPercentage,
-        lastWatchedAt: Date.now(),
+        lastWatchedAt: now,
         completed,
       };
 
-      const next = [updatedProgress, ...filtered].slice(0, 100);
-      localStorage.setItem(scopedKey, JSON.stringify(next));
-      clearMemCache();
+      const nextProgress = [updatedProgress, ...filtered].slice(0, 100);
+      localStorage.setItem(scopedKey, JSON.stringify(nextProgress));
+      _memCache.set(scopedKey, nextProgress);
+      _progressMapCache.key = '';
+      _progressMapCache.map.clear();
 
-      // Synchronize with user's own watch history
+      // Update watch history directly in one write (no double event dispatch / double cache clear)
       try {
-        storage.saveHistory({
+        const histKey = getScopedKey(KEYS.HISTORY);
+        const currentHist = storage.getHistory();
+        const filteredHist = currentHist.filter(
+          (h) =>
+            !(
+              h.id === item.contentId &&
+              (item.season === undefined || h.season === item.season) &&
+              (item.episode === undefined || h.episode === item.episode)
+            )
+        );
+        const updatedHist: HistoryItem = {
           id: item.contentId,
           type: item.mediaType,
           title: item.title,
@@ -519,25 +535,35 @@ export const storage = {
           currentTime,
           duration,
           progressPercentage,
-        });
+          updatedAt: now,
+        };
+        const nextHist = [updatedHist, ...filteredHist].slice(0, 60);
+        localStorage.setItem(histKey, JSON.stringify(nextHist));
+        _memCache.set(histKey, nextHist);
+        _historyMapCache.key = '';
+        _historyMapCache.map.clear();
       } catch {}
 
-      window.dispatchEvent(new Event('zhafx_storage_change'));
-      window.dispatchEvent(new Event('storage'));
+      if (!silent) {
+        window.dispatchEvent(new Event('zhafx_storage_change'));
+        window.dispatchEvent(new Event('storage'));
+      }
 
-      // Asynchronously send to server if user is logged in
-      const token = storage.getToken();
-      const currentUser = storage.getUser();
-      if (token) {
-        fetch('/api/progress', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-            'x-user-email': currentUser?.email || '',
-          },
-          body: JSON.stringify(updatedProgress),
-        }).catch(() => {});
+      // Asynchronously send to server if logged in and syncServer is allowed
+      if (syncServer) {
+        const token = storage.getToken();
+        const currentUser = storage.getUser();
+        if (token) {
+          fetch('/api/progress', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+              'x-user-email': currentUser?.email || '',
+            },
+            body: JSON.stringify(updatedProgress),
+          }).catch(() => {});
+        }
       }
     } catch (e) {
       console.warn('[Storage] Failed to save watch progress:', e);

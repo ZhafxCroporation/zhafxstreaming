@@ -126,7 +126,7 @@ export const HeroBillboard: React.FC<HeroBillboardProps> = ({ items }) => {
     });
   };
 
-  const lastHistory = storage.getHistory().find((h) => h.id === current.id);
+  const lastHistory = storage.getLatestHistoryById(current.id);
   const targetSeason = lastHistory?.season ?? 1;
   const targetEpisode = lastHistory?.episode ?? 1;
   const hasHistory = Boolean(
@@ -152,7 +152,7 @@ export const HeroBillboard: React.FC<HeroBillboardProps> = ({ items }) => {
       {/* Ambient Atmospheric Backdrop Artwork */}
       <div
         key={current.id || currentIndex}
-        className="absolute inset-0 z-0 animate-in fade-in duration-700 ease-out will-change-[opacity]"
+        className="absolute inset-0 z-0 animate-in fade-in duration-700 ease-out"
       >
         <img
           src={optimizeTmdbImage(current.backdrop || current.poster, 'w780')}
